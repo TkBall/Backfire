@@ -64,7 +64,7 @@ Then open http://localhost:8000
 ## Credits
 
 - **Car model, 2002 onwards:** ["Car Concept"](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: simplified into three detail levels, corner shading baked in, repainted, logos and some parts removed, wings, wheels and trim added. The car pictures used from 1982 to 1992 are made from the same model. This credit must stay.
-- **Skies, surfaces, building fronts, rocks, cliffs and desert plants:** [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), CC0. The grandstand was modelled, and the light on Harbour Street baked, in [Blender](https://www.blender.org) with the scripts in `tools/blender`.
+- **Skies, surfaces, building fronts, rocks, cliffs and desert plants:** [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), CC0. The grandstand and pits were modelled, and the light on Harbour Street baked, in [Blender](https://www.blender.org) with the scripts in `tools/blender`.
 - **Trees:** grown with [EZ-Tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck, MIT (`licenses/ez-tree-LICENSE.txt`).
 - **Sounds, 2002 onwards:** built from CC0 recordings on [OpenGameArt](https://opengameart.org), including work by qubodup and Black Lodge Games.
 - **3D library:** [three.js](https://threejs.org), MIT (`licenses/three.js-LICENSE.txt`). `lib/loaders/GLTFLoader.js` has one small change, marked in the file.

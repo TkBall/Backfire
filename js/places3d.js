@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { BOARD } from './tracks.js';
 import { fbm, seeded } from './scenery.js';
+import { DRIVERS } from './drivers.js';
 import { Kit, rgb, WHITE, instanced, people, plantCards } from './kit3d.js';
 
 // Shapes the land before anything is placed. The quarry is cut into flat benches and the desert into mesas.
@@ -19,7 +20,7 @@ class Places {
     this.fine = tier === 5 && !this.low; this.sea = theme.sea ? BOARD.h * T.k + 2 : 1e9;
     const k = this.kit, t = tex, big = { side: THREE.DoubleSide };
     k.material('plain', { rough: .85 }); k.material('thin', { rough: .8, ...big }); k.material('steel', { rough: .42, metal: .75 }); k.material('gloss', { rough: .3 }); k.material('concrete', { map: t.concrete, rough: .9 });
-    k.material('glass', { rough: .08, metal: .5 }); k.material('ads', { map: t.boards, rough: .55, ...big }); k.material('numbers', { map: t.numbers, rough: .6, ...big }); k.material('shops', { map: t.shops, rough: .5 }); k.material('stucco', { map: t.stucco, rough: .9 }); k.material('tiles', { map: t.tiles, rough: .85, ...big }); k.material('wood', { map: t.wood, rough: .85 }); k.material('thatch', { map: t.thatch, rough: 1, ...big }); k.material('ribbed', { map: t.corrugated, rough: .5, metal: .3 });
+    k.material('glass', { rough: .08, metal: .5 }); k.material('ads', { map: t.boards, rough: .55, ...big }); k.material('teams', { map: t.teams, rough: .5 }); k.material('numbers', { map: t.numbers, rough: .6, ...big }); k.material('shops', { map: t.shops, rough: .5 }); k.material('stucco', { map: t.stucco, rough: .9 }); k.material('tiles', { map: t.tiles, rough: .85, ...big }); k.material('wood', { map: t.wood, rough: .85 }); k.material('thatch', { map: t.thatch, rough: 1, ...big }); k.material('ribbed', { map: t.corrugated, rough: .5, metal: .3 });
     k.material('mesh', { map: t.mesh, transparent: true, depthWrite: false, rough: .6, ...big }, false);
     if (t.paving) k.material('paving', { map: t.paving, rough: .9 });
     for (const f of ['brick', 'grey', 'rust', 'stone', 'glass', 'panel']) if (t['front_' + f]) k.material('front_' + f, { map: t['front_' + f], roughnessMap: t['front_' + f + '_r'], rough: 1, ...(f === 'panel' ? { emissive: 0xffffff, emissiveMap: t.front_panel_lit, emissiveIntensity: this.hi ? 2.2 : 1 } : {}) });
@@ -76,14 +77,8 @@ class Places {
     f.quad('ads', [-5.2, .1, .04], [5.2, .1, .04], [5.2, 1.22, .04], [-5.2, 1.22, .04], WHITE, this.adUv(this.taken.length * 3 % 8)); (group.bays ??= []).push({ x: f.x, y: f.y, z: f.z, ry: f.ry }); group.size = size;
   }
   placeStands() {
-    const { w, tex } = this, side = { side: THREE.DoubleSide, vertexColors: true }, body = w.mat({ ...side, rough: .62, metal: .1 }), seats = w.mat({ ...side, rough: .42 }), hues = [[206, 40, 36], [36, 82, 168], [214, 168, 30]]; let n = 0;
-    body.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
-      { vec3 g = vec3(.3, .4, .3); irradiance = mix(vec3(dot(irradiance, g)), irradiance, .3);
-      #if defined( STANDARD ) && defined( USE_ENVMAP )
-        iblIrradiance = mix(vec3(dot(iblIrradiance, g)), iblIrradiance, .3); radiance = mix(vec3(dot(radiance, g)), radiance, .5);
-      #endif
-      }`); }; // under the roof you see seats and concrete, not green grass
-    for (const g of this.crowds) if (g.bays) { const gap = (a, b) => { const d = a && b ? Math.hypot(a.x - b.x, a.z - b.z) : 0; return d > 9 && d < 13 ? d : 0; }; g.bays.forEach((b, i) => { const m = [gap(g.bays[i - 1], b), gap(b, g.bays[i + 1])].filter(Boolean); if (m.length) b.s = [Math.max(...m) / 10.5 + .002, 1, 1]; }); // stretch each bay a touch so neighbours meet
+    const { w, tex } = this, side = { side: THREE.DoubleSide, vertexColors: true }, body = this.sheltered(w.mat({ ...side, rough: .62, metal: .1 })), seats = w.mat({ ...side, rough: .42 }), hues = [[206, 40, 36], [36, 82, 168], [214, 168, 30]]; let n = 0;
+    for (const g of this.crowds) if (g.bays) { this.meet(g.bays, 10.5);
       const k = g.size + (this.fine ? '_hi_' : '_lo_'), hue = rgb(...hues[n++ % 3]); instanced(w, tex.standShapes[k + 'body'], body, g.bays); instanced(w, tex.standShapes[k + 'tint'], seats, g.bays, { color: () => hue }); }
   }
   stand(i, s, blocks, rows, size) { let made = 0; const group = []; this.walk(s, this.T.wall + 3.6, 10.55, j => { if (made >= blocks) return; const f = this.plot(j, s, 3.4, 10.4, rows * .95 + 2.4); if (!f) return false; made++; this.standBlock(f, rows, size, group); this.markFence(j, s, 4); }, i, i + this.steps(blocks * 11 + 30)); if (group.length) { group.seated = true; this.crowds.push(group); } return made; }
@@ -91,13 +86,25 @@ class Places {
     this.stand(this.T.N - this.steps(62), -1, this.name === 'city' ? 4 : 7, 11, 'main'); let n = 0;
     for (const c of this.hard) { if (n >= 4) break; if (this.stand(Math.round((c.a + c.b) / 2) - this.steps(16), c.out, n < 2 ? 4 : 3, n < 2 ? 9 : 6, n === 0 ? 'mid_roof' : n < 2 ? 'mid' : 'small') > 1) n++; }
   }
-  pits() {
-    const dark = rgb(28, 30, 34), team = [[210, 44, 38], [36, 88, 170], [240, 186, 40], [34, 130, 88], [232, 232, 230], [226, 110, 34], [90, 60, 150], [40, 44, 52]]; let n = 0;
-    this.walk(1, this.T.wall + 7, 8.1, i => { const f = this.plot(i, 1, 6, 8, 13); if (!f) return false; const c = rgb(...team[n % 8]); f.box('concrete', 0, -3, -6.5, 8, 3.1, 13, rgb(170, 172, 176), { uv: [4, 4] }); f.box('plain', 0, .1, -7, 8, 8.4, 12, rgb(226, 228, 232)); f.quad('plain', [-3.3, .1, -.96], [3.3, .1, -.96], [3.3, 3.5, -.96], [-3.3, 3.5, -.96], dark); f.box('plain', 0, 3.55, -.9, 7.9, .75, .2, c); f.quad('numbers', [2.2, 3.62, -.78], [2.9, 3.62, -.78], [2.9, 4.24, -.78], [2.2, 4.24, -.78], WHITE, [.75, 0, 1, 0, 1, 1, .75, 1]);
-      f.box('glass', 0, 5, -.95, 7.7, 2.4, .1, rgb(60, 78, 92)); f.box('plain', 0, 8.4, -6, 8.1, .35, 14.4, rgb(246, 246, 248)); f.rod('steel', [-4, 5, .9], [4, 5, .9], .05, rgb(150, 154, 160)); f.box('plain', 0, 4.4, 0, 8, .2, 1.9, rgb(206, 208, 212)); if (n % 2) { f.rod('steel', [0, 8.7, 0], [0, 13, 0], .05); f.quad('thin', [0, 11.2, 0], [1.4, 11.05, .3], [2.4, 11.2, -.1], [2.4, 12.8, -.1], c); f.quad('thin', [0, 11.2, 0], [2.4, 11.2, -.1], [2.4, 12.8, -.1], [0, 12.9, 0], c); }
-      if (this.hi) { const g = []; for (let k = 0; k < 3; k++) if (this.rnd() < .7) { const p = f.world((this.rnd() - .5) * 6, .1, .6 + this.rnd() * 3); g.push({ x: p[0], y: p[1], z: p[2], ry: this.rnd() * 6, s: 1, v: this.rnd(), shirt: c }); } if (g.length) this.pitCrew = [...(this.pitCrew || []), ...g]; } n++; }, this.T.N - this.steps(56), this.T.N + this.steps(34));
-    if (this.pitCrew) this.crowds.push(this.pitCrew);
+  // Under a roof you see seats and concrete, not green grass, so take most of the colour out of reflected light.
+  sheltered(mat) {
+    mat.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+      { vec3 g = vec3(.3, .4, .3); irradiance = mix(vec3(dot(irradiance, g)), irradiance, .3);
+      #if defined( STANDARD ) && defined( USE_ENVMAP )
+        iblIrradiance = mix(vec3(dot(iblIrradiance, g)), iblIrradiance, .3); radiance = mix(vec3(dot(radiance, g)), radiance, .5);
+      #endif
+      }`); }; return mat;
   }
+  // The pits: one Blender bay per driver, in that driver's colours, with the crew out on the working lane.
+  pits() {
+    const { w, tex, T } = this, bays = [], crew = []; this.walk(1, T.wall + 7, 9.7, i => { if (bays.length >= DRIVERS.length) return; const f = this.plot(i, 1, 1, 9.6, 18, T.wall + .2); if (!f) return false;
+      const d = DRIVERS[bays.length], n = bays.length, c = new THREE.Color(d.color), at = f.world(0, 0, -6.1); bays.push({ x: at[0], y: at[1], z: at[2], ry: f.ry, c }); const u = n % 2 * .5, v = 1 - ((n >> 1) + 1) * .25; f.quad('teams', [-2.6, 3.65, -6], [2.6, 3.65, -6], [2.6, 4.36, -6], [-2.6, 4.36, -6], WHITE, [u, v, u + .5, v, u + .5, v + .25, u, v + .25]);
+      if (this.hi) for (const [x, z, turn] of [[-3.9, -4.6, 0], [-1.7, -4.9, 2.6], [1.5, -4.4, .5], [3.6, -5, 3.4], [-2.9, -9, 1.5], [.8, -2, 0]]) if (this.rnd() < .75) { const p = f.world(x + this.rnd() * .5, .1, z); crew.push({ x: p[0], y: p[1], z: p[2], ry: f.ry + turn, s: 1, v: this.rnd(), shirt: c }); } }, T.N - this.steps(56), T.N + this.steps(48));
+    if (crew.length) this.crowds.push(crew); if (!bays.length) return; this.meet(bays, 11);
+    const k = this.fine ? 'pit_hi_' : 'pit_lo_', side = { side: THREE.DoubleSide, vertexColors: true }; instanced(w, tex.pitShapes[k + 'body'], this.sheltered(w.mat({ ...side, rough: .6 })), bays); instanced(w, tex.pitShapes[k + 'tint'], w.mat({ ...side, rough: .4 }), bays, { color: b => b.c }); instanced(w, tex.pitShapes[k + 'glass'], w.mat({ ...side, rough: .08, metal: .4 }), bays); instanced(w, tex.pitShapes[k + 'glow'], new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1, .97, .9).multiplyScalar(this.hi ? 2.4 : 1) }), bays, { shadow: false });
+  }
+  // Stretches each bay a touch along the road so that neighbours meet.
+  meet(bays, wide) { const gap = (a, b) => { const d = a && b ? Math.hypot(a.x - b.x, a.z - b.z) : 0; return d > wide - 1.5 && d < wide + 2.5 ? d : 0; }; bays.forEach((b, i) => { const m = [gap(bays[i - 1], b), gap(b, bays[i + 1])].filter(Boolean); if (m.length) b.s = [Math.max(...m) / wide + .002, 1, 1]; }); }
   bridge() {
     const { T, name } = this; let best = -1, len = 0; for (let i = this.steps(300); i < T.N - this.steps(260); i += 4) { let m = 0; for (let o = -10; o <= 10; o++) m = Math.max(m, Math.abs(T.curv[(i + o + T.N) % T.N])); if (m < .003) { best = i; len++; if (len > 6) break; } else len = 0; } if (best < 0) return;
     const p = this.at(best, 0), f = this.kit.frame(p[0], p[1], p[2], -Math.atan2(T.tz[best], T.tx[best]) - Math.PI / 2), half = T.wall + 2.2; this.claim(...[this.at(best, half + 1), this.at(best, -half - 1)].map(q => [q[0], q[2]])[0], 0, 7, 7); const o = this.at(best, -half - 1); this.claim(o[0], o[2], 0, 7, 7);
@@ -114,9 +121,9 @@ class Places {
     if (group.length) this.crowds.push(group);
     for (const c of this.corners) { if (c.sharp < .0125) continue; let run = 0; while (run < 60 && Math.abs(T.curv[(c.a - 1 - run + 2 * T.N) % T.N]) < .0075) run++; [150, 100, 50].forEach((m, n) => { const st = this.steps(m); if (st > run + 6) return; const i = c.a - st, h = Math.atan2(T.tz[(i + T.N) % T.N], T.tx[(i + T.N) % T.N]); const p = this.at(i, c.out * (T.wall + .75)), f = this.kit.frame(p[0], p[1], p[2], -h - Math.PI / 2); f.rod('steel', [0, 0, -.05], [0, 1, -.05], .05); f.quad('numbers', [-.6, .95, 0], [.6, .95, 0], [.6, 3.1, 0], [-.6, 3.1, 0], WHITE, [n / 4, 0, (n + 1) / 4, 0, (n + 1) / 4, 1, n / 4, 1]); }); }
   }
-  // Advertising: long runs around the outside of corners and along the start.
+  // Advertising: long runs around the outside of corners.
   boards() {
-    const runs = [[this.T.N - this.steps(70), this.T.N - this.steps(20), 1], ...this.corners.filter((c, n) => c.sharp > .011 || n % 2).map(c => [c.a - 3, c.b + 3, c.out])]; let n = 0; const w = 6.6, street = this.theme.build >= .9;
+    const runs = [...this.corners.filter((c, n) => c.sharp > .011 || n % 2).map(c => [c.a - 3, c.b + 3, c.out])]; let n = 0; const w = 6.6, street = this.theme.build >= .9;
     for (const [a, b, s] of runs) this.walk(s, this.T.wall + 1.2, w + .05, i => { if (this.rnd() < .12) { n++; return; } const h = -Math.atan2(this.T.tz[i], this.T.tx[i]) + (s > 0 ? Math.PI : 0), p = this.at(i, s * (this.T.wall + (street ? .62 : .5))), f = this.kit.frame(p[0], p[1], p[2], h), y = street ? .95 : .8; f.quad('ads', [-w / 2, y, 0], [w / 2, y, 0], [w / 2, y + 1.15, 0], [-w / 2, y + 1.15, 0], WHITE, this.adUv(n++ * 3 % 8)); }, a, b);
   }
   markFence(i, s, reach) { const F = this.fence[s > 0 ? 1 : 0], N = this.T.N; for (let o = -reach; o <= reach; o++) F[(i + o + N) % N] = 1; }
@@ -133,13 +140,13 @@ class Places {
 
   // ───────── Trees, bushes and rocks
   finishTrees() {
-    const T = this.T, clear = (o, r) => !this.taken.some(t => (t.x - o.x) ** 2 + (t.z - o.z) ** 2 < (t.R + r) ** 2), list = this.S.trees.filter(o => clear(o, 2));
-    this.w.photoTrees([...list, ...this.extraTrees]); this.clear = clear;
+    const T = this.T, list = this.S.trees.filter(o => this.clearOf(o.x, o.z, 3.5));
+    this.w.photoTrees([...list, ...this.extraTrees]);
   }
   plant(x, z, w, h, cell, tint = 1, dy = -.1) { const b = tint * (.8 + this.rnd() * .4), v = (this.rnd() - .5) * .16; this.plants.push({ x, y: this.w.heightAt(x, z) + dy, z, w, h, cell, flip: this.rnd() < .5, tint: [b * (1 + v), b, b * (1 - v)] }); }
   // Scatters plants thickest near the road, where they are seen.
   scatter(count, near, far, pick) { if (this.low) count *= .6; const { T, rnd } = this; for (let n = 0; n < count; n++) { const i = rnd() * T.N | 0, s = rnd() < .5 ? -1 : 1, [x, z] = T.point(i, s * (T.wall + near + rnd() ** 1.8 * (far - near))); if (this.w.probe(x, z).d < T.wall + near || z > this.sea || !this.clearOf(x, z, 1.5)) continue; pick(x, z); } }
-  clearOf(x, z, r) { return !this.taken.some(t => (t.x - x) ** 2 + (t.z - z) ** 2 < (t.R * .9 + r) ** 2); }
+  clearOf(x, z, r) { return !this.taken.some(t => { const a = x - t.x, b = z - t.z; return Math.abs(a * t.axes[0][0] + b * t.axes[0][1]) < t.w / 2 + r && Math.abs(a * t.axes[1][0] + b * t.axes[1][1]) < t.d / 2 + r; }); }
   bushes(count, near = 4, far = 60, tint = 1.5, cells = [2, 3, 5]) { this.scatter(count, near, far, (x, z) => { const k = 2 + this.rnd() * 2.6; this.plant(x, z, k * 1.15, k * 1.05, cells[this.rnd() * cells.length | 0], tint); }); }
   rock(kind, x, z, s, ry, c, sink = .06, stretch = 1) { this.rocks[kind].push({ x, y: this.w.heightAt(x, z) - s * sink, z, ry, s: [s, s * stretch, s], c }); }
   boulders(count, near, far, size, c) { this.scatter(count, near, far, (x, z) => this.rock(this.rnd() < .5 ? 'boulder1' : 'boulder2', x, z, size * (.35 + this.rnd() ** 3 * 2), this.rnd() * 6.28, c, .15)); }
@@ -172,14 +179,14 @@ class Places {
         if (rnd() < .7) { const c = rgb(...awn[rnd() * 5 | 0]), aw = Math.min(w - 1.5, 6 + rnd() * 10), x = (rnd() - .5) * (w - aw - 1); f.quad('thin', [x - aw / 2, 2.85, 1.7], [x + aw / 2, 2.85, 1.7], [x + aw / 2, 3.5, .05], [x - aw / 2, 3.5, .05], c); f.quad('thin', [x - aw / 2, 2.55, 1.7], [x + aw / 2, 2.55, 1.7], [x + aw / 2, 2.85, 1.7], [x - aw / 2, 2.85, 1.7], c); }
         if (this.hi && plaster) for (let k = 1; k < floors; k++) if (trim2() < .4) { const x = (Math.floor(trim2() * w / 3) + .5) * 3 - w / 2, y = base + .3 + k * 3.15 + .2; f.box('plain', x, y, .5, 2.4, .14, 1, trim); for (let b = -1.15; b < 1.2; b += .38) f.rod('plain', [x + b, y + .1, .95], [x + b, y + 1, .95], .02, rgb(30, 32, 34), 3); f.box('plain', x, y + 1, .95, 2.4, .06, .06, rgb(30, 32, 34)); }
       }
-      this.walk(s, W + 3.4, 24, (i, p) => { if (this.w.probe(p[0], p[2]).d < W + 2.4) return; this.extraTrees.push({ x: p[0], z: p[2], s: .1 + rnd() * .22, v: rnd(), r: rnd() * 6.28 }); const f = this.kit.frame(p[0], p[1], p[2], 0); f.box('concrete', 0, 0, 0, 1.5, .55, 1.5, rgb(190, 186, 176), { uv: [2, 2] }); });
+      this.walk(s, W + 3.4, 24, (i, p) => { if (this.w.probe(p[0], p[2]).d < W + 2.4 || !this.clearOf(p[0], p[2], .6)) return; this.extraTrees.push({ x: p[0], z: p[2], s: .1 + rnd() * .22, v: rnd(), r: rnd() * 6.28 }); const f = this.kit.frame(p[0], p[1], p[2], 0); f.box('concrete', 0, 0, 0, 1.5, .55, 1.5, rgb(190, 186, 176), { uv: [2, 2] }); });
     }
     this.theme = this.w.theme; // towers further back make the skyline
     for (let n = 0; n < 46; n++) { const w = 18 + (rnd() * 3 | 0) * 6, d = 18 + rnd() * 8, f = this.spot(26, 170, w, d, 20, rnd); if (!f) continue; const key = ['front_glass', 'front_stone', 'front_grey', 'front_glass'][rnd() * 4 | 0], h = 26 + rnd() ** 2 * 46; f.box(key, 0, -4, -d / 2, w, h + 4, d, WHITE, { uv: key === 'front_stone' ? [30, 37.8] : key === 'front_glass' ? [21, 25.2] : [18, 18.9], top: 'concrete', topColor: rgb(150, 150, 150) }); f.box('plain', 0, h, -d / 2, w * .5, 3.2, d * .5, rgb(180, 182, 186)); if (rnd() < .4) f.rod('steel', [0, h + 3, -d / 2], [0, h + 14, -d / 2], .15); }
     const y0 = this.sea + 12; for (let n = 0; n < (this.low ? 26 : 56); n++) { const L = 8 + rnd() * 14; this.boat(20 + rnd() * (BOARD.w * T.k - 40), y0 + 12 + rnd() * 90, (rnd() < .5 ? 0 : Math.PI) + 1.57 + (rnd() - .5) * .2, L, rnd() < .7 ? rgb(244, 244, 240) : rgb(28, 48, 84), rnd() < .6 ? 1 : 0); }
     this.S.trees = this.S.trees.filter(t => this.w.probe(t.x, t.z).d > W + 24); this.spectators(18, 1.3); this.streetPeople();
   }
-  streetPeople() { const g = {}, { T } = this; for (let n = 0; n < (this.low ? 90 : 320); n++) { const i = this.rnd() * T.N | 0, s = this.rnd() < .5 ? -1 : 1, p = this.at(i, s * (T.wall + 1.5 + this.rnd() * 3), .16); if (this.w.probe(p[0], p[2]).d < T.wall + 1.2) continue; const k = Math.floor(i / T.N * 10); this.crowd(g[k] ??= [], p[0], p[1], p[2], -Math.atan2(T.tz[i], T.tx[i]) + (s > 0 ? Math.PI : 0)); } this.crowds.push(...Object.values(g)); }
+  streetPeople() { const g = {}, { T } = this; for (let n = 0; n < (this.low ? 90 : 320); n++) { const i = this.rnd() * T.N | 0, s = this.rnd() < .5 ? -1 : 1, p = this.at(i, s * (T.wall + 1.5 + this.rnd() * 3), .16); if (this.w.probe(p[0], p[2]).d < T.wall + 1.2 || !this.clearOf(p[0], p[2], .2)) continue; const k = Math.floor(i / T.N * 10); this.crowd(g[k] ??= [], p[0], p[1], p[2], -Math.atan2(T.tz[i], T.tx[i]) + (s > 0 ? Math.PI : 0)); } this.crowds.push(...Object.values(g)); }
 
   docks() {
     const { T, rnd, w } = this, W = T.wall, boxes = [], pal = [[190, 58, 44], [36, 92, 150], [212, 140, 40], [54, 122, 86], [168, 170, 174], [118, 54, 88], [30, 112, 128], [226, 222, 212]], lamp = rgb(255, 255, 255);

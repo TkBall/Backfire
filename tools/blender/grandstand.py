@@ -1,7 +1,7 @@
 # Models one 10.5 m bay of grandstand in Blender, in four sizes and two levels of detail, with soft shading baked in.
 # Run from the repository folder: python3 tools/blender/grandstand.py    Needs: pip install bpy
 # Bays are repeated side by side by js/places3d.js. In Blender x runs along the front, y goes back, z is up.
-import bpy, bmesh, math, base64, os, sys, tempfile
+import bpy, bmesh, math, os
 from mathutils import Vector
 L, RISE, RUN = 10.5, .52, .95
 SIZES = {'main': (11, True), 'mid_roof': (9, True), 'mid': (9, False), 'small': (6, False)}
@@ -21,9 +21,9 @@ class Part:
         elif bevel:
             q = bmesh.ops.bevel(s.bm, geom=list({e for v in vs for e in v.link_edges}), offset=bevel, segments=1, affect='EDGES'); geo = {v for f in q['faces'] for v in f.verts} | {v for v in vs if v.is_valid}
         s.paint([v for v in geo if v.is_valid], c)
-        if lit:                                                      # faces the open: skip the shading bake
+        if lit:                                                      # 1 = skip the shading bake, .5 = half strength
             for v in geo:
-                if v.is_valid: v[s.col] = (*c, 0)
+                if v.is_valid: v[s.col] = (*c, 1 - float(lit))
     def tube(s, pts, r, c, sides=6):
         pts = [Vector(p) for p in pts]; rings = []
         for i, p in enumerate(pts):
@@ -87,26 +87,27 @@ def build(rows, roof, hi):
 def to_object(part, name):
     bmesh.ops.recalc_face_normals(part.bm, faces=part.bm.faces); bmesh.ops.triangulate(part.bm, faces=part.bm.faces); m = bpy.data.meshes.new(name); part.bm.to_mesh(m); part.bm.free(); o = bpy.data.objects.new(name, m); bpy.context.scene.collection.objects.link(o); return o
 
-def main():
+# Bakes and exports a set of models. models = {name: {part: Part}}; each is shaded as if a copy stood on either side.
+def finish(models, bay, out, keep=None):
     bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene; S.render.engine = 'CYCLES'; S.cycles.device = 'CPU'; S.cycles.samples = 96; S.world = bpy.data.worlds.new('sky'); S.world.light_settings.distance = 9
     made = []; plain = bpy.data.materials.new('white')
-    for size, (rows, roof) in SIZES.items():
-        for lod in ('hi', 'lo'):
-            objs = [to_object(p, f'{size}_{lod}_{k}') for p, k in zip(build(rows, roof, lod == 'hi'), ('body', 'tint'))]; ghosts = []
+    for name, parts in models.items():
+            objs = [to_object(p, f'{name}_{k}') for k, p in parts.items()]; ghosts = []
             for o in objs:
                 o.data.materials.append(plain)
-                for e in (-1, 1): g = bpy.data.objects.new('neighbour', o.data); g.location.x = e * L; S.collection.objects.link(g); ghosts.append(g)
+                for e in (-1, 1): g = bpy.data.objects.new('neighbour', o.data); g.location.x = e * bay; S.collection.objects.link(g); ghosts.append(g)
             for g in ghosts: g.hide_select = True
             for o in objs:                                           # how much open sky each corner sees, mixed into its colour
                 me = o.data; ao = me.color_attributes.new('Sky', 'FLOAT_COLOR', 'CORNER'); me.color_attributes.active_color = ao; bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
-                bpy.ops.object.bake(type='AO', target='VERTEX_COLORS'); paint, out = me.color_attributes['Paint'], me.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER'); two_sided = 1
-                for i, l in enumerate(me.loops): k = .16 + .84 * ao.data[i].color[0] ** .85; c = paint.data[l.vertex_index].color; k = k if c[3] > .5 else 1; out.data[i].color = (c[0] * k, c[1] * k, c[2] * k, 1)
+                bpy.ops.object.bake(type='AO', target='VERTEX_COLORS'); paint, mixed = me.color_attributes['Paint'], me.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER'); two_sided = 1
+                for i, l in enumerate(me.loops): k = .16 + .84 * ao.data[i].color[0] ** .85; c = paint.data[l.vertex_index].color; k = 1 - (1 - k) * c[3]; mixed.data[i].color = (c[0] * k, c[1] * k, c[2] * k, 1)
                 me.color_attributes.remove(me.color_attributes['Sky']); me.color_attributes.remove(me.color_attributes['Paint']); me.color_attributes.active_color = me.color_attributes['Color']; me.color_attributes.render_color_index = 0; print(o.name, len(me.polygons), 'triangles', flush=True)
             for g in ghosts: bpy.data.objects.remove(g)
             for o in objs: o.hide_render = True; made.append(o)
-    if '--blend' in sys.argv: bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(sys.argv[sys.argv.index('--blend') + 1]))
-    f = os.path.join(tempfile.mkdtemp(), 'stand.glb')
+    if keep: bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(keep))
     for o in made: o.hide_render = False
-    bpy.ops.export_scene.gltf(filepath=f, export_format='GLB', export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_normals=True, export_texcoords=False, export_animations=False)
-    print('Now shrink it for the game: node tools/blender/pack-stand.mjs', f, os.path.getsize(f)); import shutil; shutil.copy(f, '/tmp/stand.glb')
-main()
+    bpy.ops.export_scene.gltf(filepath=os.path.abspath(out), export_format='GLB', export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_normals=True, export_texcoords=False, export_animations=False)
+    print('Now shrink it for the game: node tools/blender/pack-stand.mjs', out, os.path.getsize(out))
+def main():
+    finish({f'{size}_{lod}': dict(zip(('body', 'tint'), build(*SIZES[size], lod == 'hi'))) for size in SIZES for lod in ('hi', 'lo')}, L, 'stand.glb')
+if __name__ == '__main__': main()

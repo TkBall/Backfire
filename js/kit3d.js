@@ -5,6 +5,7 @@ import { GLTFLoader } from '../lib/loaders/GLTFLoader.js';
 import { billboard } from './shaders3d.js';
 import { seeded } from './scenery.js';
 import { canvas } from './sprites.js';
+import { DRIVERS } from './drivers.js';
 
 const shade = new Map();
 // Colour from 0-255 numbers, remembered so it is only worked out once.
@@ -110,11 +111,12 @@ export async function loadPlaces(out, tier, name, low, { fin, shrink, painted })
   jobs.push(new THREE.TextureLoader().loadAsync('tex/plants.webp').then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; out.plants = t; }));
   if (hi && name === 'city') jobs.push(new THREE.TextureLoader().loadAsync('tex/light_city.webp').then(t => { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; out.baked = t; }));
   if (need.rocks) { jobs.push(loadShapes('rocks').then(r => { out.rockShapes = r; })); for (const k of ['boulder1', 'boulder2', 'cliff1', 'cliff2', 'face']) photo('rock_' + k, 'rock_' + k); }
-  jobs.push(loadShapes('grandstand').then(r => { out.standShapes = r; }));
+  jobs.push(loadShapes('grandstand').then(r => { out.standShapes = r; }), loadShapes('pits').then(r => { out.pitShapes = r; }));
   const q = tier === 3 ? .5 : 1, R = seeded('paint' + name), font = (px, w = 900) => `${w} ${px}px "Saira Extra Condensed","Arial Narrow",Arial,sans-serif`;
   const sign = (g, x, y, w, h, text, bg, fg, italic = false) => { g.fillStyle = bg; g.fillRect(x, y, w, h); g.fillStyle = fg; g.font = (italic ? 'italic ' : '') + font(h * .74); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + h * .56, w * .9); };
   // Trackside advertising: eight boards on one sheet, two across and four down.
   out.boards = painted(1024 * q, 512 * q, (g, w, h) => ADS.forEach(([t, a, b], i) => sign(g, i % 2 * w / 2, (i >> 1) * h / 4, w / 2, h / 4, t, a, b, true))); out.boards.wrapS = out.boards.wrapT = THREE.ClampToEdgeWrapping;
+  out.teams = painted(1024 * q, 512 * q, (g, w, h) => DRIVERS.forEach((d, i) => sign(g, i % 2 * w / 2, (i >> 1) * h / 4, w / 2, h / 4, `${d.look.number}  ${d.name.toUpperCase()}`, d.color, d.color2)));
   out.numbers = painted(512 * q, 256 * q, (g, w, h) => ['150', '100', '50', 'P'].forEach((t, i) => { sign(g, i * w / 4, 0, w / 4, h, t, i === 3 ? '#1b4fae' : '#f4f4f0', i === 3 ? '#fff' : '#111'); if (i < 3) { g.fillStyle = '#d2261f'; for (let k = 0; k <= 2 - i; k++) g.fillRect(i * w / 4 + 8 * q, h - (k + 1) * 30 * q, w / 4 - 16 * q, 16 * q); } }));
   out.mesh = painted(64, 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(150,156,162,1)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); });
   out.shops = painted(2048 * q, 256 * q, (g, w, h) => { const u = w / 8; SHOPS.forEach(([t, a, b, cloth], i) => { const x = i * u; g.fillStyle = '#d8d0c2'; g.fillRect(x, 0, u, h); g.fillStyle = a; g.fillRect(x + u * .05, h * .04, u * .9, h * .96); sign(g, x + u * .08, h * .07, u * .84, h * .17, t, a, b); const glass = (X, Y, W, H) => { const G = g.createLinearGradient(X, Y, X + W * .4, Y + H); G.addColorStop(0, '#3d4a54'); G.addColorStop(.5, '#1d2429'); G.addColorStop(1, '#2c3236'); g.fillStyle = G; g.fillRect(X, Y, W, H); g.fillStyle = 'rgba(255,214,150,.22)'; g.fillRect(X, Y + H * .08, W, H * .16); for (let k = 0; k < 7; k++) { g.fillStyle = `hsla(${R() * 360 | 0},45%,${35 + R() * 30 | 0}%,.75)`; const s = H * (.08 + R() * .16); g.fillRect(X + W * (.04 + R() * .84), Y + H - s - H * .06, W * .09, s); } g.strokeStyle = b; g.lineWidth = 3 * q; g.strokeRect(X, Y, W, H); }; glass(x + u * .1, h * .32, u * .5, h * .5); g.fillStyle = b; g.fillRect(x + u * .65, h * .3, u * .26, h * .7); glass(x + u * .68, h * .33, u * .2, h * .46); }); });
