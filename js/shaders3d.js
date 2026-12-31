@@ -211,3 +211,23 @@ export class FilmPass {
   }
   free() { this.main?.dispose(); this.chain?.forEach(c => c.dispose()); }
 }
+
+// Light worked out ahead of time in Blender: how much sky, and how much sunlight bounced off buildings, reaches each spot.
+// `map` is a view from above; walls read it just in front of themselves and brighten as they rise clear of the street.
+export function bakedLight(mat, map, box) {
+  if (mat.userData.baked) return; mat.userData.baked = true; const before = mat.onBeforeCompile;
+  mat.onBeforeCompile = (s, r) => {
+    before.call(mat, s, r); Object.assign(s.uniforms, { uBaked: { value: map }, uBox: { value: new THREE.Vector4(...box) } });
+    s.fragmentShader = swap(s.fragmentShader, '#include <common>', '#include <common>\nuniform sampler2D uBaked; uniform vec4 uBox;');
+    s.fragmentShader = swap(s.fragmentShader, '#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+      { vec3 wp = cameraPosition - vViewPosition * mat3(viewMatrix), wn = nonPerturbedNormal * mat3(viewMatrix); vec2 q = (wp.xz + wn.xz * 2.2 - uBox.xy) / (uBox.zw - uBox.xy);
+        vec3 b = texture2D(uBaked, vec2(q.x, 1. - q.y)).rgb; b = mix(b * b * 1.5, vec3(1.), smoothstep(0., 24., wp.y) * .85); if (min(q.x, q.y) < 0. || max(q.x, q.y) > 1.) b = vec3(1.);
+        #if defined( RE_IndirectDiffuse )
+          irradiance *= b; iblIrradiance *= b;
+        #endif
+        #if defined( RE_IndirectSpecular )
+          radiance *= mix(vec3(1.), b, .7);
+        #endif
+      }`);
+  }; const key = mat.customProgramCacheKey; mat.customProgramCacheKey = () => key.call(mat) + before.toString() + 'baked'; mat.needsUpdate = true;
+}

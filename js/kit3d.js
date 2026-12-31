@@ -108,6 +108,7 @@ export async function loadPlaces(out, tier, name, low, { fin, shrink, painted })
   for (const f of need.fronts || []) { photo('front_' + f, 'front_' + f); if (hi) photo('front_' + f + '_r', 'front_' + f + '_r', false); } if (name === 'docks') photo('front_panel_lit', 'front_panel_lit');
   for (const p of need.photos) if (p === 'container') { photo('container', 'container'); if (fine) photo('container_n', 'container_n', false); } else if (p === 'paving' || p === 'cliff' || p === 'quarry') photo(p, p);
   jobs.push(new THREE.TextureLoader().loadAsync('tex/plants.webp').then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; out.plants = t; }));
+  if (hi && name === 'city') jobs.push(new THREE.TextureLoader().loadAsync('tex/light_city.webp').then(t => { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; out.baked = t; }));
   if (need.rocks) { jobs.push(loadRocks().then(r => { out.rockShapes = r; })); for (const k of ['boulder1', 'boulder2', 'cliff1', 'cliff2', 'face']) photo('rock_' + k, 'rock_' + k); }
   const q = tier === 3 ? .5 : 1, R = seeded('paint' + name), font = (px, w = 900) => `${w} ${px}px "Saira Extra Condensed","Arial Narrow",Arial,sans-serif`;
   const sign = (g, x, y, w, h, text, bg, fg, italic = false) => { g.fillStyle = bg; g.fillRect(x, y, w, h); g.fillStyle = fg; g.font = (italic ? 'italic ' : '') + font(h * .74); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + h * .56, w * .9); };

@@ -4,7 +4,7 @@ import { THEMES, makeProbe, fbm } from './scenery.js';
 import { SKIES } from './skies.js';
 import { World, loadTextures, col } from './build3d.js';
 import { boxCar, modelCar } from './cars3d.js';
-import { ParticleCloud, FilmPass, TIME, GLOW } from './shaders3d.js';
+import { ParticleCloud, FilmPass, TIME, GLOW, bakedLight } from './shaders3d.js';
 import { canvas, PICKUP_COLOR } from './sprites.js';
 import { REDLINE } from './gearbox.js';
 
@@ -24,6 +24,7 @@ export class WorldRenderer {
     progress(.5, 'Laying the circuit'); await new Promise(r => setTimeout(r)); this.world = new World(this.T, theme, tier, tex, makeProbe(this.T), sky).build(); this.S.add(this.world.group);
     progress(.75, 'Building cars'); await this.makeCars(); this.makeThings(); this.makeLights();
     this.cloud = new ParticleCloud(420, tier); this.S.add(this.cloud.mesh); if (tier >= 3) this.makeSkids(); if (tier >= 4) this.film = new FilmPass(R, this.race.era.id);
+    if (tex.baked) this.S.traverse(o => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial) bakedLight(m, tex.baked, [-60, -60, 1164, 681]); });
     this.resize(); this.snapCamera(); progress(.95, 'Warming up'); R.compile(this.S, this.cam); progress(1, 'Ready');
   }
 
