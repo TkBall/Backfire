@@ -22,7 +22,7 @@ export class Effects {
       const bx = c.x - Math.cos(c.h) * this.race.carL * .45, bz = c.z - Math.sin(c.h) * this.race.carL * .45;
       if (c.nitro > 0) this.add('nitro', bx, c.y + .4, bz, c.vx * .86, .2, c.vz * .86, .16, small ? 1.1 : .8);
       if (!c.air && c.off && c.speed > 6 && Math.random() < .5) this.add('dust', bx, c.y + .1, bz, c.vx * .2 + Math.random() - .5, 1.4, c.vz * .2 + Math.random() - .5, .8, 1.3);
-      else if (!c.air && Math.abs(c.slip) > (small ? 1.6 : 3.2) && Math.random() < .6) this.add(this.race.era.id === 3 ? 'dust' : 'tyre', bx, c.y + .1, bz, c.vx * .15, .8, c.vz * .15, .7, 1.2);
+      else if (!c.air && c.skid && Math.random() < .6) this.add(this.race.era.id === 3 ? 'dust' : 'tyre', bx, c.y + .1, bz, c.vx * .15, .8, c.vz * .15, .7, 1.2);
       if (c.health < 35 && Math.random() < .3) this.add('smoke', c.x, c.y + 1, c.z, c.vx * .3, 1.6, c.vz * .3, 1, 1.2);
       if (this.race.T.def.wet && this.race.era.k > 2 && c.speed > 18 && !c.air && Math.random() < .55) this.add('spray', bx, c.y + .2, bz, c.vx * .45 + Math.random() - .5, 1.8, c.vz * .45 + Math.random() - .5, .55, 1.6);
     }

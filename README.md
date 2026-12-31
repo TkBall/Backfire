@@ -35,7 +35,8 @@ Then open http://localhost:8000
 | Speed, grip and scale per era | `js/eras.js` |
 | Rival personalities, prices, prizes, weapons | `js/drivers.js` |
 | How rivals think | `js/rivals.js` |
-| Physics, damage, pick-ups, gears | `js/sim.js` |
+| Race rules, damage, pick-ups, and handling from 1974 to 1997 | `js/sim.js` |
+| Realistic car physics, 2002 to today: tyres, springs, weight, power | `js/dynamics.js`, `js/gearbox.js` |
 | Colours, trees, hills | `js/scenery.js` |
 | Drawing, 1974 to 1992 | `js/render2d.js` |
 | Drawing, 1993 to today | `js/render3d.js`, `js/build3d.js`, `js/cars3d.js`, `js/shaders3d.js` |

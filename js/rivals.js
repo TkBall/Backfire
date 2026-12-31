@@ -1,16 +1,24 @@
 // How computer drivers think. Everyone shares one brain; the numbers in drivers.js give it a personality.
+import { limits } from './dynamics.js';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const wrapPi = a => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? a + Math.PI : a - Math.PI; };
 
 // Before the race: work out the right speed for every metre of the lap.
 export function planPace(car, T, pace, era) {
   const d = car.driver.player ? { pace: 1, brake: 1 } : car.driver, s = car.stats, N = T.N, v = new Float32Array(N);
+  if (era.real) {
+    const L = limits(s, era, T.def.wet), share = d.pace * d.pace * pace * pace * .84;
+    for (let i = 0; i < N; i++) v[i] = Math.min(s.vmax * 1.3, L.corner(Math.max(1e-4, T.line.curv[i]), share, Math.min(0, T.crest[i])), T.crest[i] < 0 ? Math.sqrt(7 / -T.crest[i]) : Infinity); // slow enough to stay on the ground
+    for (let turn = 0; turn < 2; turn++) for (let i = N - 1; i >= 0; i--) { const w = v[(i + 1) % N]; v[i] = Math.min(v[i], Math.sqrt(w * w + 2 * L.stop(w) * .78 * d.brake * T.ds)); }
+    car.brain = freshBrain(v, pace); return;
+  }
   const grip = s.grip * (T.def.wet ? .92 : 1) * d.pace * d.pace * pace * pace * .84;
   for (let i = 0; i < N; i++) v[i] = Math.min(s.vmax * 1.3, Math.sqrt(grip / Math.max(1e-4, T.line.curv[i])));
   const stop = s.brake * .72 * d.brake;
   for (let turn = 0; turn < 2; turn++) for (let i = N - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[(i + 1) % N] ** 2 + 2 * stop * T.ds));
-  car.brain = { speed: v, side: 0, wob: 0, wobT: 0, itchF: 2, itchB: 2, paceCap: pace < 1 ? .5 + pace * .5 : 1 };
+  car.brain = freshBrain(v, pace);
 }
+const freshBrain = (speed, pace) => ({ speed, side: 0, wob: 0, wobT: 0, itchF: 2, itchB: 2, paceCap: pace < 1 ? .5 + pace * .5 : 1 });
 
 export function driveRival(c, race, dt) {
   const T = race.T, era = race.era, I = c.input;
@@ -46,12 +54,14 @@ export function driveRival(c, race, dt) {
   const lat = clamp(line + B.side, -room, room), [px, pz] = T.point(c.idx + look, lat);
 
   const err = wrapPi(Math.atan2(pz - c.z, px - c.x) - c.h);
-  const tight = Math.min(v * .1 / era.carScale + .15, c.stats.grip * 1.12 / Math.max(3, v)), dist = Math.hypot(px - c.x, pz - c.z);
+  const tight = race.turnLimit(c, v), dist = Math.hypot(px - c.x, pz - c.z);
   I.steer = clamp(2 * v * Math.sin(err) / dist / tight, -1, 1);
 
   // Off the ideal line the corner is tighter, so take a little speed off.
   const goal = B.speed[(c.idx + Math.round(v * .06 / T.ds)) % T.N] * (B.slack || 1) * lift * (Math.abs(err) > .5 ? .6 : 1);
   if (v > goal * 1.03) { I.gas = 0; I.brake = clamp((v - goal) / (era.vmax * .06), .2, 1); } else { I.gas = v > goal ? .4 : B.paceCap; I.brake = 0; }
+  // With real tyres, power and turning share the same grip: ease off while the wheel is near full lock or wheels are on the grass.
+  if (era.real) { if (I.gas) I.gas = Math.min(I.gas, 1 - clamp((Math.abs(I.steer) - .72) * 3.2, 0, .85)); if (c.off) { I.gas = Math.min(I.gas, .45); I.steer = clamp(I.steer, -.55, .55); } }
   if (c.stuck > .8) { I.gas = 0; I.brake = 1; I.steer = -I.steer; }
 
   // Nitro: only when the road ahead is open.

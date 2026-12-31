@@ -117,6 +117,18 @@ export function buildTrack(def, era) {
     return T.y[i] + (T.y[j] - T.y[i]) * a;
   };
   T.point = (i, lat) => { i = ((i % N) + N) % N; return [T.x[i] - T.tz[i] * lat, T.z[i] + T.tx[i] * lat]; };
+  // Kerbs line the tighter bends.
+  T.kerb = new Uint8Array(N); for (let i = 0; i < N; i++) for (let o = -5; o <= 5; o++) if (Math.abs(T.curv[(i + o + N) % N]) * k > .0135) T.kerb[i] = 1;
+  // What is under one wheel: height, grip, and whether it is grass.
+  T.surface = (x, z, i) => {
+    const near = T.nearest3(x, z, i), lat = Math.abs(T.lateral(x, z, near)), y = T.heightAt(x, z, near);
+    if (lat < W) return { y, mu: 1, grass: false };
+    if (lat < W + 1.25 && T.kerb[near]) return { y: y + .05 + .018 * Math.sin((near * T.ds + T.along(x, z, near)) * 7), mu: .95, grass: false };
+    return { y: y + .014 * Math.sin(x * 1.1) * Math.sin(z * 1.3), mu: .62, grass: true };
+  };
+  // How sharply the road curves up or down: negative over a crest, where a car goes light.
+  T.crest = new Float32Array(N); for (let i = 0; i < N; i++) { const g = 3, d = g * T.ds; T.crest[i] = (T.y[(i + g) % N] - 2 * T.y[i] + T.y[(i - g + N) % N]) / (d * d); }
+  T.nearest3 = (x, z, i) => { let b = i, bd = Infinity; for (let o = -2; o <= 2; o++) { const j = (i + o + N) % N, d = (T.x[j] - x) ** 2 + (T.z[j] - z) ** 2; if (d < bd) { bd = d; b = j; } } return b; };
   T.line = racingLine(T);
   return T;
 }

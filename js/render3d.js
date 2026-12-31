@@ -6,7 +6,7 @@ import { World, loadTextures, col } from './build3d.js';
 import { boxCar, modelCar } from './cars3d.js';
 import { ParticleCloud, FilmPass, TIME, GLOW } from './shaders3d.js';
 import { canvas, PICKUP_COLOR } from './sprites.js';
-import { REDLINE } from './sim.js';
+import { REDLINE } from './gearbox.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
@@ -93,7 +93,7 @@ export class WorldRenderer {
 
   makeSkids() { const n = this.skidN = 900, g = new THREE.BufferGeometry(); this.skidP = new Float32Array(n * 12); g.setAttribute('position', new THREE.BufferAttribute(this.skidP, 3)); const I = []; for (let i = 0; i < n; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2); g.setIndex(I); const m = this.skids = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: .34, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.frustumCulled = false; m.renderOrder = 1; this.S.add(m); this.skidI = 0; }
   layRubber() {
-    for (const v of this.cars) { const c = v.c, on = !c.air && !c.off && (Math.abs(c.slip) > 3.4 || c.input.brake > .85 && c.speed > 18 || c.input.gas > .9 && c.speed < 9 && this.race.clock > 0); v.trail ??= [null, null]; [-1, 1].forEach((s, k) => { const x = c.x - Math.cos(c.h) * 1.3 - Math.sin(c.h) * s * .95, z = c.z - Math.sin(c.h) * 1.3 + Math.cos(c.h) * s * .95, last = v.trail[k]; if (!on) { v.trail[k] = null; return; } if (last && Math.hypot(x - last[0], z - last[1]) < .55) return; if (last && Math.hypot(x - last[0], z - last[1]) < 6) { const dx = x - last[0], dz = z - last[1], l = Math.hypot(dx, dz), nx = -dz / l * .13, nz = dx / l * .13; this.skidP.set([last[0] - nx, last[2] + .03, last[1] - nz, last[0] + nx, last[2] + .03, last[1] + nz, x - nx, c.y + .03, z - nz, x + nx, c.y + .03, z + nz], this.skidI * 12); this.skidI = (this.skidI + 1) % this.skidN; this.skids.geometry.attributes.position.needsUpdate = true; } v.trail[k] = [x, z, c.y]; }); }
+    for (const v of this.cars) { const c = v.c, on = !c.air && !c.off && (c.skid || c.input.brake > .85 && c.speed > 18 || c.input.gas > .9 && c.speed < 9 && this.race.clock > 0); v.trail ??= [null, null]; [-1, 1].forEach((s, k) => { const x = c.x - Math.cos(c.h) * 1.3 - Math.sin(c.h) * s * .95, z = c.z - Math.sin(c.h) * 1.3 + Math.cos(c.h) * s * .95, last = v.trail[k]; if (!on) { v.trail[k] = null; return; } if (last && Math.hypot(x - last[0], z - last[1]) < .55) return; if (last && Math.hypot(x - last[0], z - last[1]) < 6) { const dx = x - last[0], dz = z - last[1], l = Math.hypot(dx, dz), nx = -dz / l * .13, nz = dx / l * .13; this.skidP.set([last[0] - nx, last[2] + .03, last[1] - nz, last[0] + nx, last[2] + .03, last[1] + nz, x - nx, c.y + .03, z - nz, x + nx, c.y + .03, z + nz], this.skidI * 12); this.skidI = (this.skidI + 1) % this.skidN; this.skids.geometry.attributes.position.needsUpdate = true; } v.trail[k] = [x, z, c.y]; }); }
   }
 
   resize() {
@@ -109,9 +109,10 @@ export class WorldRenderer {
 
   poseCars(dt) {
     const T = this.T; for (const v of this.cars) { const c = v.c, f = 1.4, ahead = T.heightAt(c.x + Math.cos(c.h) * f, c.z + Math.sin(c.h) * f, c.idx), behind = T.heightAt(c.x - Math.cos(c.h) * f, c.z - Math.sin(c.h) * f, c.idx), slope = c.air ? v.slope * .985 : Math.atan2(ahead - behind, 2 * f); v.slope = slope;
-      v.pitch = damp(v.pitch, slope, c.air ? 2 : 14, dt); const g = c.yaw * c.speed / this.race.era.grip; v.roll = damp(v.roll, THREE.MathUtils.clamp(g * .045, -.07, .07), 7, dt); v.dip = damp(v.dip, (c.input.brake > 0 && c.speed > 3 ? .022 : 0) - (c.input.gas > 0 && c.speed < this.race.era.vmax * .6 ? .012 : 0), 7, dt);
-      const jit = c.air ? 0 : Math.sin(this.time * 47 + c.id) * .004 * Math.min(1, c.speed / 40) * (c.off ? 5 : 1); v.group.position.set(c.x, c.y + jit, c.z); v.group.rotation.set(-v.pitch, Math.PI / 2 - c.h, 0, 'YXZ'); v.body.rotation.set(v.dip, 0, v.roll);
-      const st = c.input.steer * .32 * (1 - .5 * Math.min(1, c.speed / 60)); v.wheels.forEach((w, i) => { w.spin.rotation.x = c.wheel / 3 / .37; if (i < 2) w.hub.rotation.y = -st; }); const gy = T.heightAt(c.x, c.z, c.idx), up = Math.max(0, c.y - gy); v.blob.position.set(c.x, gy + .035, c.z); v.blob.rotation.set(-slope * (c.air ? 0 : 1), Math.PI / 2 - c.h, 0, 'YXZ'); v.blob.material.opacity = Math.max(0, 1 - up * .3); v.blob.scale.setScalar(1 + up * .1);
+      v.pitch = damp(v.pitch, slope, c.air ? 2 : 14, dt); const g = c.yaw * c.speed / this.race.era.grip; v.roll = damp(v.roll, THREE.MathUtils.clamp(-g * .045, -.07, .07), 7, dt); v.dip = damp(v.dip, (c.input.brake > 0 && c.speed > 3 ? .022 : 0) - (c.input.gas > 0 && c.speed < this.race.era.vmax * .6 ? .012 : 0), 7, dt);
+      const jit = c.air ? 0 : Math.sin(this.time * 47 + c.id) * .004 * Math.min(1, c.speed / 40) * (c.off ? 5 : 1); v.group.position.set(c.x, c.y + jit, c.z); if (c.body) { v.pitch = c.body.pitch; v.group.rotation.set(-c.body.pitch, Math.PI / 2 - c.h, c.body.roll, 'YXZ'); v.wheels.forEach((w, i) => { w.hub.position.y = .38 + THREE.MathUtils.clamp(c.body.travel[i], -.09, .11); }); }
+      else { v.group.rotation.set(-v.pitch, Math.PI / 2 - c.h, 0, 'YXZ'); v.body.rotation.set(v.dip, 0, v.roll); }
+      const st = c.body ? c.body.delta : c.input.steer * .32 * (1 - .5 * Math.min(1, c.speed / 60)); v.wheels.forEach((w, i) => { w.spin.rotation.x = c.wheel / 3 / .37; if (i < 2) w.hub.rotation.y = -st; }); const gy = T.heightAt(c.x, c.z, c.idx), up = Math.max(0, c.y - gy); v.blob.position.set(c.x, gy + .035, c.z); v.blob.rotation.set(-slope * (c.air ? 0 : 1), Math.PI / 2 - c.h, 0, 'YXZ'); v.blob.material.opacity = Math.max(0, 1 - up * .3); v.blob.scale.setScalar(1 + up * .1);
       if (v.lamp) v.lamp.emissiveIntensity = c.input.brake > .1 && !this.race.over ? (this.tier >= 4 ? 7 : 1.6) : this.theme.night ? 1.6 : .35; v.group.visible = true; v.body.visible = !(c.safe > .8 && c.wreck <= 0 && c.spin <= 0 && (this.time * 12 | 0) & 1); if (v.steer) v.steer.rotation.z = damp(v.steer.rotation.z, c.input.steer * .75 * (1 - .45 * Math.min(1, c.speed / 60)), 12, dt); }
   }
 

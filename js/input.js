@@ -4,7 +4,7 @@ import { clamp, wrapPi } from './sim.js';
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'front', KeyB: 'back', ShiftLeft: 'nitro', ShiftRight: 'nitro' };
 // Steering help: how far to turn the wheel just to follow the bend in the road. You still choose the line and the speed.
 export function guide(race, c) {
-  const T = race.T, v = Math.max(3, c.speed), j = (c.idx + Math.round((1 + v * .16) / T.ds)) % T.N, limit = Math.min(v * .1 / race.era.carScale + .15, c.stats.grip * 1.12 / v);
+  const T = race.T, v = Math.max(3, c.speed), j = (c.idx + Math.round((1 + v * .16) / T.ds)) % T.N, limit = race.turnLimit(c, v);
   return clamp((v * T.curv[j] + wrapPi(Math.atan2(T.tz[j], T.tx[j]) - c.h) * 1.8) / limit, -.8, .8);
 }
 export class Input {

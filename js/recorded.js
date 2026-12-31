@@ -1,6 +1,6 @@
 // Sound for 2002 onwards: recorded and modelled clips, blended live by revs, throttle, speed and distance.
 import { RaceSound, ctx } from './audio.js';
-import { REDLINE } from './sim.js';
+import { REDLINE } from './gearbox.js';
 
 let bank = null; // decoded clips, shared by every race
 export async function loadRecordings() {
@@ -60,7 +60,7 @@ export class RecordedSound extends RaceSound {
     this.mine.run(P.rpm * (1 + this.flutter), this.load, dead ? 0 : (.42 + .5 * revs) * (.62 + .38 * this.load) * (P.shift > 0 ? .45 : 1) * (P.nitro > 0 ? 1.12 : 1));
     const list = R.cars.filter(c => c !== P && c.wreck <= 0).map(c => ({ c, d: Math.hypot(c.x - P.x, c.z - P.z) })).sort((a, b) => a.d - b.d);
     this.others.forEach((o, i) => { const n = list[i]; if (!n) return o.eng.run(2000, 1, 0); const { c, d } = n, closing = ((c.vx - P.vx) * (c.x - P.x) + (c.vz - P.vz) * (c.z - P.z)) / (d + 1); o.eng.run(c.rpm * (i ? .97 : 1.03), 1, .6 / (1 + (d / 11) ** 1.6) * (.5 + .5 * c.rpm / REDLINE) * (c.input.gas > 0 ? 1 : .6), 340 / (340 + clamp(closing, -90, 90))); glide(o.pan.pan, this.side(c.x, c.z), .08); glide(o.tone.frequency, clamp(6500 / (1 + d / 40), 700, 6500) * (this.cabin ? .4 : 1), .1); });
-    const ground = !P.air && !dead, slide = ground && !P.off ? clamp((Math.abs(P.slip) - vm * .032) / (vm * .1) + (P.input.brake > .85 && f > .3 ? .16 : 0), 0, 1) : 0, wet = R.T.def.wet;
+    const ground = !P.air && !dead, slide = ground && !P.off ? clamp((P.scrub - .95) * .9 + (P.input.brake > .85 && f > .3 ? .12 : 0), 0, 1) : 0, wet = R.T.def.wet;
     glide(this.squeal.g, slide * (wet ? .12 : .5) * (this.cabin ? .7 : 1), .06); glide(this.squeal.s.playbackRate, .86 + f * .3 + slide * .08, .08); glide(this.gravel.g, ground && P.off ? clamp(f * 2.4, 0, .85) : 0, .05); glide(this.gravel.s.playbackRate, .8 + f, .1);
     glide(this.scrapeBed.g, this.scraping, .03); this.scraping *= .86; glide(this.road.g, ground ? f * (this.cabin ? .55 : .25) * (wet ? 1.4 : 1) : 0, .08); glide(this.road.s.playbackRate, .6 + f * .6, .1); glide(this.wind.g, f * f * (this.cabin ? .5 : .42), .1); glide(this.wind.s.playbackRate, .7 + f * .7, .2);
   }

@@ -76,7 +76,7 @@ export class World {
   }
 
   kerbs() {
-    const { T, theme, tier } = this, on = i => { for (let o = -5; o <= 5; o++) if (Math.abs(T.curv[(i + o + T.N) % T.N]) * T.k > .0135) return true; return false; }, A = col(theme.kerb[0]), B = col(theme.kerb[1]), W = T.W; let i = 0;
+    const { T, theme, tier } = this, on = i => T.kerb[i], A = col(theme.kerb[0]), B = col(theme.kerb[1]), W = T.W; let i = 0;
     while (i < T.N) { if (!on(i)) { i++; continue; } const a = i; while (i < T.N && on(i)) i++; if (i - a < 6) continue;
       for (const s of [-1, 1]) { const g = this.facet(this.ribbon([{ lat: s * (W - .15), dy: .012 }, { lat: s * (W + .35), dy: .07 }, { lat: s * (W + .95), dy: .1 }, { lat: s * (W + 1.25), dy: .0 }], { from: a, to: i }), r => r & 1 ? A : B); if (tier > 1) g.computeVertexNormals(); this.add(g, this.mat({ vertexColors: true, rough: .55, side: THREE.DoubleSide, normalMap: tier === 5 ? this.tex.roadN : null })); } }
   }

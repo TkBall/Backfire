@@ -2,6 +2,8 @@
 import { buildTrack } from './tracks.js';
 import { carStats, DRIVERS } from './drivers.js';
 import { planPace, driveRival } from './rivals.js';
+import { drive, freshBody } from './dynamics.js';
+import { shiftGears, IDLE } from './gearbox.js';
 
 export const STEP = 1 / 60;
 const GRAVITY = 22;
@@ -9,19 +11,15 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const wrapPi = a => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? a + Math.PI : a - Math.PI; };
 export { clamp, wrapPi };
 
-// Seven gears. Only affects the rev counter and the sound: how fast the car pulls is decided in moveCar.
-const GEAR_TOP = [.17, .29, .42, .56, .71, .87, 1.04];
-export const REDLINE = 8100, IDLE = 950;
-
 export class Race {
   // entries: one per driver {driver index, parts, ammo:{front,back,nitro}, frontType, backType}
-  constructor({ track, era, entries, pace = 1, rng = Math.random }) {
+  constructor({ track, era, entries, pace = 1, rng = Math.random, aids = true }) {
     this.era = era; this.rng = rng;
     this.T = buildTrack(track, era);
      this.time = 0; this.clock = -3.6; this.events = []; this.shots = []; this.finished = [];
     const T = this.T;
     // Enough laps for a race of roughly a minute and a half, whatever the circuit or era.
-    this.laps = Math.max(2, Math.min(5, Math.round(95 * era.vmax * .66 / T.len)));
+    this.laps = Math.max(2, Math.min(5, Math.round(95 * era.vmax * (era.real ? .52 : .66) / T.len)));
     // carLength/Width are the size used for contact; early eras exaggerate the cars so you can see them.
     this.carL = 4.4 * era.carScale; this.carW = 2 * era.carScale;
     this.cars = entries.map((e, slot) => {
@@ -34,7 +32,8 @@ export class Race {
         id: slot, driver: d, isPlayer: !!d.player, stats: s, x, z, y: T.y[i], vy: 0, air: false, h: Math.atan2(T.tz[i], T.tx[i]), yaw: 0, vx: 0, vz: 0, speed: 0, slip: 0,
         idx: i, prog: i - T.N, lat: 0, lap: 0, health: 100, spin: 0, wreck: 0, nitro: 0, cool: 0, stuck: 0, safe: 0, draft: 0, off: false, wrongWay: 0,
         ammo: { ...e.ammo }, frontType: e.frontType, backType: e.backType, input: { steer: 0, gas: 0, brake: 0, nitro: false, front: false, back: false },
-        lapStart: 0, lapTimes: [], best: Infinity, place: slot + 1, done: false, finishTime: 0, cash: 0, hits: 0, brain: null, wheel: 0, hitFlash: 0, gear: 1, rpm: IDLE, shift: 0,
+        lapStart: 0, lapTimes: [], best: Infinity, place: slot + 1, done: false, finishTime: 0, cash: 0, hits: 0, brain: null, wheel: 0, hitFlash: 0, gear: 1, rpm: IDLE, shift: 0, turnLimit: 1, scrub: 0, skid: false,
+        body: era.real ? freshBody() : null, aid: d.player && !aids ? .85 : 1,
       };
       if (!d.player) planPace(car, T, pace, era);
       return car;
@@ -67,32 +66,34 @@ export class Race {
     if (racing) { this.contact(); this.moveShots(dt); this.collect(dt); this.rank(); }
   }
 
-  settle(c) { c.y = this.T.heightAt(c.x, c.z, c.idx); this.gearbox(c, STEP); }
-
-  gearbox(c, dt) {
-    const f = Math.abs(c.speed) / this.era.vmax, gas = c.input.gas > 0 && c.spin <= 0 && c.wreck <= 0; c.shift = Math.max(0, c.shift - dt);
-    if (c.shift === 0 && !c.air) {
-      const up = c.gear < 7 && gas && f > GEAR_TOP[c.gear - 1] * .985, down = c.gear > 1 && f < GEAR_TOP[c.gear - 2] * .8;
-      if (up || down) { if (up) c.gear++; else while (c.gear > 1 && f < GEAR_TOP[c.gear - 2] * .8) c.gear--; // straight to the right gear, even after a sudden stop
-        c.shift = up ? .11 : .07; this.emit('shift', { car: c, up, x: c.x, y: c.y, z: c.z }); }
-    }
-    let goal = Math.max(IDLE, REDLINE * Math.min(1.05, f / GEAR_TOP[c.gear - 1]));
-    if (gas && (this.clock < 0 || f < .1)) goal = Math.max(goal, this.clock < 0 ? 5200 + 700 * Math.sin(this.time * 9) : 4200); // revving on the line, slipping the clutch away
-    if (gas && c.air) goal = REDLINE; if (c.wreck > 0) goal = 0;
-    c.rpm += (goal - c.rpm) * Math.min(1, (goal > c.rpm ? 13 : 9) * dt);
-  }
+  settle(c) { c.y = this.T.heightAt(c.x, c.z, c.idx); shiftGears(c, this, STEP); }
 
   moveCar(c, dt) {
     const T = this.T, s = c.stats, I = c.input, era = this.era;
     c.cool = Math.max(0, c.cool - dt); c.safe = Math.max(0, c.safe - dt); c.hitFlash = Math.max(0, c.hitFlash - dt);
     if (c.wreck > 0) { c.wreck -= dt; if (c.wreck <= 0) { this.reset(c); c.health = 60; } }
-    const cos = Math.cos(c.h), sin = Math.sin(c.h);
-    let vf = c.vx * cos + c.vz * sin, vl = -c.vx * sin + c.vz * cos;
     const helpless = c.spin > 0 || c.wreck > 0;
+    if (c.nitro > 0) c.nitro -= dt;
+    if (I.nitro && c.nitro <= 0 && c.ammo.nitro > 0 && !helpless) { c.ammo.nitro--; c.nitro = era.real ? 2.2 : 1.7; this.emit('nitro', { car: c, x: c.x, y: c.y, z: c.z }); }
+    if (era.real) drive(c, this, dt); else this.arcade(c, dt, helpless);
+    c.wheel += c.speed * dt * 3;
+    const before = c.idx; c.idx = T.nearest(c.x, c.z, c.idx);
+    let moved = c.idx - before; if (moved > T.N / 2) moved -= T.N; if (moved < -T.N / 2) moved += T.N;
+    c.prog += moved; c.lat = T.lateral(c.x, c.z, c.idx);
+    this.barrier(c); if (!era.real) this.ride(c, dt); this.lapCheck(c); shiftGears(c, this, dt);
+    if (I.front && !helpless) this.fire(c, 'front'); if (I.back && !helpless) this.fire(c, 'back');
+    this.findDraft(c, dt); this.rescue(c, dt);
+  }
+
+  // The fastest a car can turn at this speed. Rivals and the steering help both aim with it.
+  turnLimit(c, v) { return this.era.real ? Math.max(.05, c.turnLimit) : Math.min(v * .1 / this.era.carScale + .15, c.stats.grip * 1.12 / Math.max(3, v)); }
+
+  // Simple, snappy handling for the eras up to 1997: one grip value for the whole car.
+  arcade(c, dt, helpless) {
+    const T = this.T, s = c.stats, I = c.input, era = this.era, cos = Math.cos(c.h), sin = Math.sin(c.h);
+    let vf = c.vx * cos + c.vz * sin, vl = -c.vx * sin + c.vz * cos;
     c.off = Math.abs(c.lat) > T.W + .4;
     const surface = c.off ? .62 : 1, grip = s.grip * surface * (T.def.wet ? .92 : 1);
-    if (c.nitro > 0) c.nitro -= dt;
-    if (I.nitro && c.nitro <= 0 && c.ammo.nitro > 0 && !helpless) { c.ammo.nitro--; c.nitro = 1.7; this.emit('nitro', { car: c, x: c.x, y: c.y, z: c.z }); }
     const boost = c.nitro > 0, top = s.vmax * (boost ? 1.24 : 1) * (1 + c.draft * .06) * (c.off ? .55 : 1) * (.9 + .1 * Math.min(1, c.health / 50));
     if (!c.air) {
       const gas = helpless ? 0 : I.gas, brake = helpless ? .35 : I.brake;
@@ -112,14 +113,8 @@ export class Race {
     }
     c.slip = vl; c.speed = vf;
     c.vx = vf * cos - vl * sin; c.vz = vf * sin + vl * cos;
-    c.h = wrapPi(c.h + c.yaw * dt); c.wheel += vf * dt * 3;
-    c.x += c.vx * dt; c.z += c.vz * dt;
-    const before = c.idx; c.idx = T.nearest(c.x, c.z, c.idx);
-    let moved = c.idx - before; if (moved > T.N / 2) moved -= T.N; if (moved < -T.N / 2) moved += T.N;
-    c.prog += moved; c.lat = T.lateral(c.x, c.z, c.idx);
-    this.barrier(c); this.ride(c, dt); this.lapCheck(c); this.gearbox(c, dt);
-    if (I.front && !helpless) this.fire(c, 'front'); if (I.back && !helpless) this.fire(c, 'back');
-    this.findDraft(c, dt); this.rescue(c, dt);
+    c.h = wrapPi(c.h + c.yaw * dt); c.x += c.vx * dt; c.z += c.vz * dt;
+    c.skid = !c.air && !c.off && Math.abs(vl) > (era.k < 1 ? 1.6 : 3.2);
   }
 
   barrier(c) {
@@ -177,7 +172,7 @@ export class Race {
 
   reset(c) {
     const T = this.T, [x, z] = T.point(c.idx, clamp(c.lat, -T.W * .5, T.W * .5));
-    Object.assign(c, { x, z, y: T.y[c.idx], h: Math.atan2(T.tz[c.idx], T.tx[c.idx]), yaw: 0, vx: 0, vz: 0, vy: 0, speed: 0, air: false, spin: 0, stuck: 0, wrongWay: 0, safe: 2 });
+    Object.assign(c, { x, z, y: T.y[c.idx], h: Math.atan2(T.tz[c.idx], T.tx[c.idx]), yaw: 0, vx: 0, vz: 0, vy: 0, speed: 0, air: false, spin: 0, stuck: 0, wrongWay: 0, safe: 2, body: this.era.real ? freshBody() : null });
     this.emit('reset', { car: c });
   }
 
@@ -238,7 +233,7 @@ export class Race {
   strike(c, s) {
     this.emit('boom', { x: s.x, y: s.y, z: s.z, power: 1, victim: c, by: s.owner });
     if (c.safe > 0) return;
-    c.vx *= .42; c.vz *= .42; c.spin = .95; c.spinDir = this.rng() < .5 ? -1 : 1; c.hits++; c.safe = 1.6; if (!c.air) { c.air = true; c.vy = 4 + 2 * (this.era.k > 1); }
+    c.vx *= .42; c.vz *= .42; c.spin = .95; c.spinDir = this.rng() < .5 ? -1 : 1; c.hits++; c.safe = 1.6; if (!c.air) { c.air = true; c.vy = this.era.real ? 3.4 : 4 + 2 * (this.era.k > 1); }
     this.hurt(c, 34, s.owner);
   }
 
