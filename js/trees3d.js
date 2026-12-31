@@ -28,7 +28,7 @@ export function solidTrees(world, list) {
   const { tex } = world, byCell = {}; for (const t of list) (byCell[t.cell] ??= []).push({ ...t, s: t.k });
   for (const [cell, group] of Object.entries(byCell)) {
     const kind = cell >> 1, palm = kind === 4, o = { far: SWAP + 4, size: 36 };
-    const wood = living(world.mat({ vertexColors: true, map: tex.bark[kind] || null, rough: .95, color: new THREE.Color(palm ? 0xffffff : [0xb8ab92, 0xb4afa2, 0xa89a8c, 0xe8e6e0][kind]).multiplyScalar(palm ? 1.35 : 2.3) }), false), leaves = living(world.mat({ vertexColors: true, map: tex.leaf[kind] || tex.blank, alphaTest: palm ? 0 : .4, side: THREE.DoubleSide, rough: 1, env: 1.3 }), true);
+    const wood = living(world.mat({ vertexColors: true, map: tex.bark[kind] || null, rough: .95, color: new THREE.Color(palm ? 0xffffff : [0xb8ab92, 0xb4afa2, 0xa89a8c, 0xe8e6e0][kind]).multiplyScalar(palm ? .85 : 2.3) }), false), leaves = living(world.mat({ vertexColors: true, map: tex.leaf[kind] || tex.blank, alphaTest: palm ? 0 : .4, side: THREE.DoubleSide, rough: 1, env: 1.3 }), true);
     spread(world, group, null, tex.treeShapes[`t${cell}_wood`], wood, { ...o, color: () => WHITE }); spread(world, group, null, tex.treeShapes[`t${cell}_leaf`], leaves, { ...o, color: t => t.tint, shadowMat: living(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex.leaf[kind] || tex.blank, alphaTest: palm ? 0 : .4, side: THREE.DoubleSide }), true, true) });
   }
 }
