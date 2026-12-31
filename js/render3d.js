@@ -69,7 +69,7 @@ export class WorldRenderer {
   // ── The in-car view: dials, mirror and gloved hands
   makeCockpit() {
     // The seat is further forward or higher in each body shape. Wheel, dial, hands and your eyes all move with it.
-    const [fy, fz] = this.seat = seatOf(this.race.player.driver.look.shape);
+    const seat = this.seat = seatOf(this.race.player.driver.look.shape), fy = seat.up + seat.dial, fz = seat.ahead;
     const me = this.me, dial = this.dial = canvas(512, 224); this.dg = dial.getContext('2d'); this.dialTex = new THREE.CanvasTexture(dial); this.dialTex.colorSpace = THREE.SRGBColorSpace; this.dialTex.anisotropy = 4;
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(.31, .1356), new THREE.MeshBasicMaterial({ map: this.dialTex, toneMapped: false })); scr.material.color.setScalar(1.15); scr.position.set(0, .808 + fy, 1.09 + fz); scr.rotation.set(-.18, Math.PI, 0, 'YXZ'); me.body.add(scr);
     const hood = new THREE.Mesh(new THREE.BoxGeometry(.35, .165, .03), new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: .75 })); hood.position.set(0, .806 + fy, 1.109 + fz); hood.rotation.x = .18; me.body.add(hood);
@@ -134,7 +134,7 @@ export class WorldRenderer {
     const P = this.race.player, me = this.me, cam = this.cam, sp = Math.min(1.2, Math.abs(P.speed) / this.race.era.vmax), sh = this.fx.shake, r = () => Math.random() - .5, tall = cam.aspect < 1;
     if (this.inside && this.tier === 5) {
       me.body.updateWorldMatrix(true, false); const bob = Math.sin(this.time * 31) * .0016 * sp + (P.off ? r() * .012 : 0); this.lean = damp(this.lean ?? 0, P.yaw * P.speed * .0011, 5, dt); this.surge = damp(this.surge ?? 0, P.input.brake > 0 && P.speed > 4 ? .022 : P.input.gas > 0 ? -.01 : 0, 5, dt);
-      const eye = V(this.lean * .5 + r() * sh * .03, .998 + this.seat[0] + bob + r() * sh * .03, (tall ? .4 : .33) + this.seat[1] + (this.seat[2] ?? 0) + this.surge); me.body.localToWorld(eye); cam.position.copy(eye); this.look = damp(this.look ?? 0, P.input.steer * .16, 4, dt); me.body.getWorldQuaternion(cam.quaternion); cam.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(.15, Math.PI - this.look, this.lean * .25, 'YXZ'))); this.setFov((tall ? 72 : 60) + sp * 6 + (P.nitro > 0 ? 7 : 0), dt); this.hangMirror(); return;
+      const eye = V(this.lean * .5 + r() * sh * .03, .998 + this.seat.up + this.seat.taller + bob + r() * sh * .03, (tall ? .4 : .33) + this.seat.ahead + this.seat.closer + this.surge); me.body.localToWorld(eye); cam.position.copy(eye); this.look = damp(this.look ?? 0, P.input.steer * .16, 4, dt); me.body.getWorldQuaternion(cam.quaternion); cam.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(.15 - this.seat.down, Math.PI - this.look, this.lean * .25, 'YXZ'))); this.setFov((tall ? 72 : 60) + sp * 6 + (P.nitro > 0 ? 7 : 0), dt); this.hangMirror(); return;
     }
     let d = Math.atan2(Math.sin(P.h - this.ch), Math.cos(P.h - this.ch)); if (P.spin <= 0 && P.wreck <= 0) this.ch += d * (1 - Math.exp(-5.2 * dt)); this.cy = damp(this.cy, P.y, P.air ? 5 : 11, dt); const back = (tall ? 8.6 : 6.9) + sp * 1.1, up = tall ? 3.4 : 2.35, c = Math.cos(this.ch), s = Math.sin(this.ch), x = P.x - c * back, z = P.z - s * back, idx = this.T.nearest(x, z, P.idx), floor = this.T.heightAt(x, z, idx);
     cam.position.set(x + r() * sh * .5, Math.max(this.cy + up, floor + 1.2) + r() * sh * .4, z + r() * sh * .5); cam.lookAt(P.x + c * 7, this.cy + (tall ? 1.4 : 1.1), P.z + s * 7); this.setFov((tall ? 74 : 60) + sp * 9 + (P.nitro > 0 ? 9 : 0), dt);

@@ -89,7 +89,7 @@ export async function modelCar(driver, tier, isPlayer, night, { low = false } = 
     group.add(hub); wheels.push({ hub, spin, way: x > 0 ? 1 : -1 });
   }
   let near = true; const setNear = on => { if (on === near) return; near = on; for (const o of close) o.visible = on; for (const o of far) o.visible = !on; }; for (const o of far) o.visible = false;
-  let steer = null, inside = null; if (cabin) { const [up, ahead] = seatOf(form); inside = part('hi_inside', seater); body.add(inside); steer = new THREE.Group(); steer.add(part('hi_steer')); steer.children[0].position.set(0, 0, 0); steer.position.set(0, .64 + up, .93 + ahead); body.add(steer); }
+  let steer = null, inside = null; if (cabin) { const { up, ahead, dial } = seatOf(form); inside = part('hi_inside', seater); body.add(inside); steer = new THREE.Group(); steer.add(part('hi_steer')); steer.children[0].position.set(0, 0, 0); steer.position.set(0, .64 + up + dial, .93 + ahead); body.add(steer); }
   const extra = tier >= 4 ? simplify({ group, body, wheels, close, far, lamp, paint, carbon, wing, extras, form, own, src }) : {};
   return { group, body, wheels, lamp, disc, steer, inside, wing, setNear: swaps ? setNear : null, ...extra };
 }
