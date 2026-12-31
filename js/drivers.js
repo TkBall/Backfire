@@ -1,0 +1,47 @@
+// The player and seven rivals. The numbers below ARE the driving styles.
+//   pace      how close to the limit they corner        brake     how late they brake (1 = perfect)
+//   line      metres they drift from the ideal line     wobble    how often they make small mistakes
+//   nerve     how willing they are to pass / squeeze    ram       how much they steer INTO rivals
+//   front     how quickly they shoot forwards           rear      how quickly they shoot backwards
+//   nitro     how freely they spend nitro               defend    how much they cover the inside line
+export const DRIVERS = [
+  { name: 'You', color: '#e5261f', color2: '#f4f4f0', player: true },
+  { name: 'Lindqvist', color: '#f2f2f2', color2: '#2566c8', style: 'The Metronome', about: 'Perfect lines, lap after lap. Rarely shoots.', pace: .982, brake: 1, line: 0, wobble: .06, nerve: .45, ram: 0, front: .12, rear: .25, nitro: .45, defend: .1 },
+  { name: 'Kranz', color: '#2b2b30', color2: '#ffcc00', style: 'The Bulldozer', about: 'Heavily armoured. Would rather go through you than round you.', pace: .955, brake: .97, line: .3, wobble: .2, nerve: .9, ram: 1, front: .4, rear: .3, nitro: .5, defend: .5, armour: 1 },
+  { name: 'Falcone', color: '#ff7a00', color2: '#1d1d1d', style: 'The Late Braker', about: 'Dives in impossibly deep. Sometimes it even works.', pace: .985, brake: 1.16, line: -.3, wobble: .45, nerve: 1, ram: .1, front: .3, rear: .2, nitro: .7, defend: .1 },
+  { name: 'Doyle', color: '#19a35b', color2: '#f4f4f0', style: 'The Trigger', about: 'If you are in front of her, you are a target.', pace: .97, brake: .98, line: .2, wobble: .2, nerve: .6, ram: .2, front: 1, rear: .6, nitro: .4, defend: .1 },
+  { name: 'Adeyemi', color: '#7a3fc4', color2: '#ffd9f0', style: 'The Professor', about: 'Sits in your slipstream, then defends with mines.', pace: .982, brake: .99, line: 0, wobble: .08, nerve: .5, ram: 0, front: .2, rear: 1, nitro: .9, defend: 1, mines: true },
+  { name: 'Sato', color: '#12a8d8', color2: '#ff3d8b', style: 'The Drifter', about: 'Sideways and quicker through corners than anyone. Slower on the straights.', pace: 1.05, brake: .96, line: .5, wobble: .25, nerve: .7, ram: 0, front: .3, rear: .4, nitro: .5, defend: .2, slow: .965 },
+  { name: 'Marlowe', color: '#ffd400', color2: '#d0202c', style: 'The Wildcard', about: 'Nitro first, questions later. Brilliant or in the wall.', pace: .99, brake: 1.07, line: .8, wobble: 1, nerve: 1, ram: .35, front: .6, rear: .6, nitro: 1, defend: 0 },
+];
+
+export const PARTS = [
+  { id: 'engine', name: 'Engine', does: 'Faster acceleration' },
+  { id: 'turbo', name: 'Turbo', does: 'Higher top speed' },
+  { id: 'tyres', name: 'Tyres', does: 'More grip in corners' },
+  { id: 'brakes', name: 'Brakes', does: 'Shorter stopping distance' },
+  { id: 'armour', name: 'Armour', does: 'Less damage from hits' },
+];
+export const PART_COST = [800, 1300, 2000, 3000];
+
+export const WEAPONS = {
+  rocket: { name: 'Rocket', slot: 'front', cost: 150, does: 'Flies straight ahead' },
+  seeker: { name: 'Seeker', slot: 'front', cost: 350, does: 'Follows the road to the car ahead' },
+  rear: { name: 'Rear rocket', slot: 'back', cost: 150, does: 'Fires out of the back' },
+  mine: { name: 'Mine', slot: 'back', cost: 200, does: 'Drops and waits for someone' },
+};
+export const NITRO_COST = 250;
+export const PRIZES = [3200, 2400, 1900, 1500, 1200, 1000, 800, 700];
+export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
+
+export function carStats(era, parts) {
+  const u = id => { if (!(id in parts)) throw new Error('MissingPart: ' + id); return parts[id]; };
+  return {
+    accel: era.accel * (1 + u('engine') * .08),
+    vmax: era.vmax * (1 + u('turbo') * .025),
+    grip: era.grip * (1 + u('tyres') * .045),
+    brake: era.accel * 1.75 * (1 + u('brakes') * .07),
+    toughness: 1 + u('armour') * .22,
+  };
+}
+export const freshParts = () => ({ engine: 0, turbo: 0, tyres: 0, brakes: 0, armour: 0 });

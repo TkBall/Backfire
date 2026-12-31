@@ -1,0 +1,53 @@
+# Backfire
+
+One circuit, ten eras of racing games, with rockets out of both ends.
+
+**Play it:** https://tkball.github.io/Backfire/
+
+You pick one of ten circuits and race it ten times. The road never changes. The way it is drawn goes from white dots in 1974, through sprites, a spinning flat floor and early polygons, to a detailed in-car view today. Seven rivals each have their own driving style, and money from racing buys upgrades and weapons.
+
+## Controls
+
+| | Keyboard | Touch |
+|---|---|---|
+| Steer | Arrows or A and D | Left thumb |
+| Accelerate and brake | Up and Down, or W and S | Automatic throttle, Brake button |
+| Fire forwards / backwards | Space / B | Red up / down buttons |
+| Nitro | Shift | Nitro button |
+| Camera (3D eras) | C | |
+| Pause | P | Pause button |
+
+A gamepad works too.
+
+## Running it on your own computer
+
+There is no build step. The files in this repository are the game. Browsers will not load it by double-clicking `index.html`, so start a small local server in this folder:
+
+    python3 -m http.server 8000
+
+Then open http://localhost:8000
+
+## Where to change things
+
+| Want to change | File |
+|---|---|
+| Circuit shapes, names, jumps | `js/tracks.js` |
+| Speed, grip and scale per era | `js/eras.js` |
+| Rival personalities, prices, prizes, weapons | `js/drivers.js` |
+| How rivals think | `js/rivals.js` |
+| Physics, damage, pick-ups, gears | `js/sim.js` |
+| Colours, trees, hills | `js/scenery.js` |
+| Drawing, 1974 to 1992 | `js/render2d.js` |
+| Drawing, 1993 to today | `js/render3d.js`, `js/build3d.js`, `js/cars3d.js`, `js/shaders3d.js` |
+| Sound, 1974 to 1997, and music | `js/audio.js` |
+| Sound, 2002 to today | `js/recorded.js`, `snd/recordings.js` |
+| Difficulty and saving | `js/career.js` |
+| Menus and race display | `js/main.js`, `style.css` |
+
+## Credits
+
+- **Car model, 2002 onwards:** ["Car Concept"](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: simplified into three detail levels, repainted, some parts removed. The car pictures used from 1982 to 1992 are made from the same model. This credit must stay.
+- **Skies and surfaces:** [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), CC0.
+- **Trees:** grown with [EZ-Tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck, MIT (`licenses/ez-tree-LICENSE.txt`).
+- **Sounds, 2002 onwards:** built from CC0 recordings on [OpenGameArt](https://opengameart.org), including work by qubodup and Black Lodge Games.
+- **3D library:** [three.js](https://threejs.org), MIT (`licenses/three.js-LICENSE.txt`). `lib/loaders/GLTFLoader.js` has one small change, marked in the file.

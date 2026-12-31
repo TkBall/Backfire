@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Backfire: ten eras of racing</title>
+<meta name="claude:search" content="Backfire is a browser racing game in which one circuit is raced through ten eras of racing-game graphics, from white dots in 1974 through overhead sprites, a spinning flat floor and early polygons to a detailed in-car view. The player races seven rivals with different driving styles, fires rockets forwards and backwards, drops mines, buys upgrades and follows a championship table. There are ten circuits, plus touch, keyboard and gamepad controls. Similar to classic top-down combat racers and kart games.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Saira:wght@400;500;600;700&family=Saira+Extra+Condensed:wght@600;800;900&family=Silkscreen:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="flash"></div>
+<div id="hud" hidden>
+  <div id="h-pos"><b></b><span></span></div>
+  <div id="h-lap"></div>
+  <ol id="h-list"></ol>
+  <div id="h-time"></div>
+  <svg id="h-map" aria-hidden="true"></svg>
+  <div id="h-msg" role="status"></div>
+  <div id="h-foot"><div id="h-speed"></div><div id="h-health" aria-label="Car health"><i></i></div><div id="h-ammo"></div></div>
+  <button id="h-pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+</div>
+<div id="pads" hidden>
+  <div class="left"><button data-pad="left" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M16 4 6 12l10 8z"/></svg></button><button data-pad="right" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="m8 4 10 8-10 8z"/></svg></button></div>
+  <div class="right">
+    <button data-pad="nitro" aria-label="Nitro"><b>Nitro</b><i data-n="nitro"></i></button><button data-pad="front" aria-label="Fire forwards"><svg viewBox="0 0 24 24"><path d="M12 3 5 11h4v9h6v-9h4z"/></svg><i data-n="front"></i></button>
+    <button data-pad="brake" aria-label="Brake"><b>Brake</b></button><button data-pad="back" aria-label="Fire backwards"><svg viewBox="0 0 24 24"><path d="m12 21 7-8h-4V4H9v9H5z"/></svg><i data-n="back"></i></button>
+    <button data-pad="gas" aria-label="Accelerate"><b>Go</b></button>
+  </div>
+</div>
+<main id="ui"></main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
