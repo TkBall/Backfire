@@ -23,7 +23,9 @@ export class Effects {
       if (c.nitro > 0) this.add('nitro', bx, c.y + .4, bz, c.vx * .86, .2, c.vz * .86, .16, small ? 1.1 : .8);
       if (!c.air && c.off && c.speed > 6 && Math.random() < .5) this.add('dust', bx, c.y + .1, bz, c.vx * .2 + Math.random() - .5, 1.4, c.vz * .2 + Math.random() - .5, .8, 1.3);
       else if (!c.air && c.skid && Math.random() < .6) this.add(this.race.era.id === 3 ? 'dust' : 'tyre', bx, c.y + .1, bz, c.vx * .15, .8, c.vz * .15, .7, 1.2);
-      if (c.health < 35 && Math.random() < .3) this.add('smoke', c.x, c.y + 1, c.z, c.vx * .3, 1.6, c.vz * .3, 1, 1.2);
+      if (this.race.era.id >= 8) { // later eras: steam first, then thick smoke, then flames
+        const hot = c.wreck > 0 || c.health < 14, chance = hot ? .6 : c.health < 35 ? .42 : c.health < 60 ? .1 : 0; if (Math.random() < chance) this.add('smoke', bx + (c.x - bx) * .4, c.y + .9, bz + (c.z - bz) * .4, c.vx * .35, 1.5, c.vz * .35, c.health < 35 ? 1.3 : .7, c.health < 35 ? 1.4 : .8); if (hot && Math.random() < .35) this.add('fire', bx + (c.x - bx) * .45, c.y + .7, bz + (c.z - bz) * .45, c.vx * .8, 1.6, c.vz * .8, .3, .8);
+      } else if (c.health < 35 && Math.random() < .3) this.add('smoke', c.x, c.y + 1, c.z, c.vx * .3, 1.6, c.vz * .3, 1, 1.2);
       if (this.race.T.def.wet && this.race.era.k > 2 && c.speed > 18 && !c.air && Math.random() < .55) this.add('spray', bx, c.y + .2, bz, c.vx * .45 + Math.random() - .5, 1.8, c.vz * .45 + Math.random() - .5, .55, 1.6);
     }
     for (const s of this.race.shots) if (s.type !== 'mine') this.add('trail', s.x, s.y, s.z, 0, .2, 0, .5, .7);

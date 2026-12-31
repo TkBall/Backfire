@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { THEMES, makeProbe, fbm } from './scenery.js';
 import { SKIES } from './skies.js';
+import { Damage } from './damage3d.js';
 import { World, loadTextures, col } from './build3d.js';
 import { boxCar, modelCar } from './cars3d.js';
 import { ParticleCloud, FilmPass, TIME, GLOW, bakedLight } from './shaders3d.js';
@@ -24,6 +25,7 @@ export class WorldRenderer {
     progress(.5, 'Laying the circuit'); await new Promise(r => setTimeout(r)); this.world = new World(this.T, theme, tier, tex, makeProbe(this.T), sky).build(); this.S.add(this.world.group);
     progress(.75, 'Building cars'); await this.makeCars(); this.makeThings(); this.makeLights();
     this.cloud = new ParticleCloud(420, tier); this.S.add(this.cloud.mesh); if (tier >= 3) this.makeSkids(); if (tier >= 4) this.film = new FilmPass(R, this.race.era.id);
+    if (tier >= 3) this.damage = new Damage(this.S, this.race, this.cars, tier);
     if (tex.baked) this.S.traverse(o => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial) bakedLight(m, tex.baked, [-60, -60, 1164, 681]); });
     this.resize(); this.snapCamera(); progress(.95, 'Warming up'); R.compile(this.S, this.cam); progress(1, 'Ready');
   }
@@ -106,6 +108,7 @@ export class WorldRenderer {
   pace(dt) { if (this.tier < 4 || this.frozen) return; this.slow = damp(this.slow, dt > .024 ? 1 : dt < .0178 ? -.3 : 0, 1.2, Math.min(dt, .1)); if (this.slow > .7 && this.scale > .5) { this.scale = Math.max(.5, this.scale * .86); this.slow = 0; this.resize(); } }
 
   snapCamera() { const c = this.race.player; this.ch = c.h; this.cy = c.y; }
+  event(e) { this.damage?.event(e); }
   toggleView() { this.inside = !this.inside; }
 
   // True for a rival sitting right between the chase camera and your car.
@@ -141,7 +144,7 @@ export class WorldRenderer {
   setFov(f, dt) { this.cam.fov = damp(this.cam.fov, f, 5, dt); this.cam.updateProjectionMatrix(); }
 
   render(dt) {
-    const { R, S, cam, race, tier } = this, P = race.player; this.time += dt; TIME.value = this.time; this.pace(dt); this.poseCars(dt); this.placeCamera(dt); this.dome.position.copy(cam.position); this.world.focus(cam.position);
+    const { R, S, cam, race, tier } = this, P = race.player; this.time += dt; TIME.value = this.time; this.pace(dt); this.poseCars(dt); this.damage?.update(dt, this.time); this.placeCamera(dt); this.dome.position.copy(cam.position); this.world.focus(cam.position);
     this.cloud.update(this.fx.parts, tier <= 2 ? 1 : this.theme.night ? .35 : Math.min(1, .45 + this.sky.power * .12)); if (this.skids) this.layRubber();
     for (const k in this.pool) { let n = 0; for (const s of race.shots) if (s.type === k && n < 10) { const m = this.pool[k][n++]; m.visible = true; m.position.set(s.x, s.y, s.z); m.rotation.y = Math.PI / 2 - s.h; if (k === 'mine') m.userData.lamp.color.setRGB(((this.time * 6 | 0) & 1 ? 1 : .15) * (tier >= 4 ? 8 : 1), .05, .02); } for (; n < 10; n++) this.pool[k][n].visible = false; }
     for (const { p, m } of this.picks) { m.visible = p.wait <= 0; m.rotation.y = this.time * 1.8; m.position.y = p.y + 1 + Math.sin(this.time * 2.4) * .14; }
