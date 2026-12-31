@@ -1,9 +1,11 @@
 // Builds the 3D circuit: road, kerbs, barriers, land, trees, buildings. `tier` 1-5 = eras 6-10.
 import * as THREE from 'three';
 import { BOARD } from './tracks.js';
-import { noise, fbm, seeded, makeLand, placeScenery } from './scenery.js';
+import { THEMES, noise, fbm, seeded, makeLand, placeScenery } from './scenery.js';
 import { roadSurface, landSurface, billboard, wobble, grassField } from './shaders3d.js';
 import { canvas } from './sprites.js';
+import { loadPlaces } from './kit3d.js';
+import { furnish, reshape } from './places3d.js';
 
 export const col = (c, m = 1) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace).multiplyScalar(m);
 const mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -22,7 +24,7 @@ export class World {
   add(geo, mat, shadow = false) { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow && this.tier >= 4; m.receiveShadow = this.tier >= 4; this.group.add(m); return m; }
 
   build() {
-    const { T, theme, tier } = this; this.land = makeLand(T, theme, this.probe);
+    const { T, theme, tier } = this; this.land = makeLand(T, theme, this.probe); if (tier >= 3) this.land = reshape(this.land, T, this.probe);
     this.terrain(); this.road(); this.kerbs(); this.barriers(); this.start(); this.scenery(); if (theme.sea) this.water(); if (tier === 5 && /grass|meadow|leaves/.test(theme.tex)) this.grass(); return this;
   }
 
@@ -44,8 +46,8 @@ export class World {
     const { T, theme, tier } = this, m = 350, cell = [0, 22, 15, 10, 8, 5][tier], stride = tier === 5 ? 2 : 1, w = BOARD.w * T.k + 2 * m, h = BOARD.h * T.k + 2 * m, nx = Math.ceil(w / cell / stride) * stride + 1, nz = Math.ceil(h / cell / stride) * stride + 1;
     const F = new Float32Array(nx * nz * 2); this.field = { F, nx, nz, cell, o: -m };
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = -m + i * cell, z = -m + j * cell, p = this.probe(x, z); F[(j * nx + i) * 2] = this.land(x, z); F[(j * nx + i) * 2 + 1] = p.d - T.W; }
-    const gx = (nx - 1) / stride + 1, gz = (nz - 1) / stride + 1, P = [], O = [], C = [], U = [], I = [], a = col(theme.ground), b = col(theme.ground2), rockc = col(mixc(theme.ground2, [128, 122, 118], .6)), c = new THREE.Color();
-    for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) { const q = (j * stride * nx + i * stride) * 2, x = -m + i * stride * cell, z = -m + j * stride * cell, d = F[q + 1] - T.wall + T.W; P.push(x, F[q] - (d < 5 ? 1.6 : 0), z); O.push(Math.max(20, F[q + 1])); const n = fbm(x / 40, z / 40); c.copy(a).lerp(b, tier === 1 ? (n > .5 ? 1 : 0) : THREE.MathUtils.smoothstep(n, .4, .6)).lerp(rockc, THREE.MathUtils.smoothstep(F[q], 45, 85)).multiplyScalar(.9 + .25 * noise(x / 13, z / 13)); C.push(c.r, c.g, c.b); U.push(x * .09, z * .09); }
+    const gx = (nx - 1) / stride + 1, gz = (nz - 1) / stride + 1, P = [], O = [], C = [], U = [], I = [], a = col(theme.ground), b = col(theme.ground2), rockc = col(mixc(theme.ground2, [128, 122, 118], .6)), c = new THREE.Color(), snow = new THREE.Color(.86, .9, .96);
+    for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) { const q = (j * stride * nx + i * stride) * 2, x = -m + i * stride * cell, z = -m + j * stride * cell, d = F[q + 1] - T.wall + T.W; P.push(x, F[q] - (d < 5 ? 1.6 : 0), z); O.push(Math.max(20, F[q + 1])); const n = fbm(x / 40, z / 40); c.copy(a).lerp(b, tier === 1 ? (n > .5 ? 1 : 0) : THREE.MathUtils.smoothstep(n, .4, .6)).lerp(rockc, THREE.MathUtils.smoothstep(F[q], 45, 85)); if (tier === 3 && T.def.theme === 'alpine') c.lerp(snow, THREE.MathUtils.smoothstep(F[q] + n * 30, 62, 84)); c.multiplyScalar(.9 + .25 * noise(x / 13, z / 13)); C.push(c.r, c.g, c.b); U.push(x * .09, z * .09); }
     for (let j = 0; j < gz - 1; j++) for (let i = 0; i < gx - 1; i++) { const q = j * gx + i; I.push(q, q + gx, q + 1, q + 1, q + gx, q + gx + 1); }
     const g = new THREE.BufferGeometry(), A = (n, v, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(v, s)); A('position', P, 3); A('aOut', O, 1); A('color', C, 3); A('uv', U, 2); g.setIndex(I); g.computeVertexNormals();
     this.landMat = this.landMaterial(); this.add(g, this.landMat);
@@ -59,7 +61,7 @@ export class World {
   landMaterial() {
     const { theme, tier, tex } = this; if (tier === 1) return this.mat({ vertexColors: true }); if (tier <= 3) return this.mat({ vertexColors: true, map: tex.ground, color: new THREE.Color(1, 1, 1).multiplyScalar(tier === 2 ? 2.1 : 2.3) });
     const tint = (n, c, k) => { const want = col(c), avg = this.tex.avg[n]; return new THREE.Vector3(want.r / avg.r, want.g / avg.g, want.b / avg.b).multiplyScalar(k).lerp(new THREE.Vector3(1, 1, 1), .35); };
-    return landSurface(new THREE.MeshStandardMaterial({ map: tex.ground, normalMap: tex.groundN, roughness: .95, normalScale: new THREE.Vector2(.9, .9), envMapIntensity: .8 }), { tex2: tex.ground2, tint: tint(theme.tex, theme.ground, .62), tint2: tint(theme.tex2, theme.ground2, .62), edge: col(mixc(theme.verge, [130, 118, 100], .5)).toArray ? new THREE.Vector3(...col(mixc(theme.verge, [130, 118, 100], .55), .62).toArray()) : null, scale: .22, soft: 3.2 });
+    return landSurface(new THREE.MeshStandardMaterial({ map: tex.ground, normalMap: tex.groundN, roughness: .95, normalScale: new THREE.Vector2(.9, .9), envMapIntensity: .8 }), { tex2: tex.ground2, tint: tint(theme.tex, theme.ground, .62), tint2: tint(theme.tex2, theme.ground2, .62), edge: col(mixc(theme.verge, [130, 118, 100], .5)).toArray ? new THREE.Vector3(...col(mixc(theme.verge, [130, 118, 100], .55), .62).toArray()) : null, scale: .22, soft: 3.2, cliff: tex.quarry || tex.cliff || null, bands: { desert: 1, quarry: .35, salt: .6 }[this.T.def.theme] || 0, snow: this.T.def.theme === 'alpine' ? 1 : 0 });
   }
   heightAt(x, z) { const { F, nx, nz, cell, o } = this.field, u = Math.min(nx - 1.001, Math.max(0, (x - o) / cell)), v = Math.min(nz - 1.001, Math.max(0, (z - o) / cell)), i = u | 0, j = v | 0, f = u - i, g = v - j, q = (a, b) => F[(b * nx + a) * 2]; return (q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - g) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * g; }
 
@@ -109,6 +111,7 @@ export class World {
     for (const s of [-1, 1]) box(.5, 8, .5, at(2, s * (W + 2.4), 4), steel); box(1.1, 1.6, 2 * W + 5.4, at(2, 0, 7.6), this.mat({ color: dark, rough: .5 }));
     for (const s of [-1, 1]) { const b = this.add(new THREE.PlaneGeometry(2 * W + 5, 1.4), this.mat({ map: tex.banner, color: tier === 1 ? red : 0xffffff, side: THREE.FrontSide, rough: .6 }), false); b.position.copy(at(2, 0, 7.6)); b.position.x += Math.cos(h) * .57 * s; b.position.z += Math.sin(h) * .57 * s; b.rotation.y = -h + s * Math.PI / 2; }
     this.lights = []; for (let i = 0; i < 4; i++) { const m = new THREE.MeshBasicMaterial({ color: 0x200404 }), b = new THREE.Mesh(tier === 1 ? new THREE.OctahedronGeometry(.42) : new THREE.SphereGeometry(.4, 14, 10), m); b.position.copy(at(2, (i - 1.5) * 1.5, 6.2)); b.position.x -= Math.cos(h) * .5; b.position.z -= Math.sin(h) * .5; this.group.add(b); this.lights.push(m); }
+    if (tier >= 3) return; // from 2002 onwards places3d.js furnishes the circuit
     // Grandstand
     const len = 62, G = new THREE.Group(), seat = this.mat({ color: 0x9a9ea6, rough: .8 }), crowd = this.mat({ map: tex.crowd, vertexColors: tier === 1, color: 0xffffff }); G.position.copy(at(T.N - 9, -(T.wall + 7), 0)); G.rotation.y = -h; this.group.add(G);
     const put = (geo, m, x, y, z) => { const b = new THREE.Mesh(geo, m); b.position.set(x, y, z); b.castShadow = tier >= 4; b.receiveShadow = tier >= 4; G.add(b); return b; };
@@ -120,6 +123,7 @@ export class World {
 
   scenery() {
     const { T, theme, tier, tex, rnd } = this, count = [0, 420, 520, 800, 1300, 1700][tier], S = placeScenery(T, theme, this.probe, { trees: count, clear: T.wall + 5, margin: 300, seed: '3d' });
+    if (tier >= 3) { furnish(this, S); return; }
     if (tier === 1) this.coneTrees(S.trees); else this.photoTrees(S.trees);
     if (S.rocks.length) { const g = new THREE.IcosahedronGeometry(1, [0, 0, 1, 2, 3, 4][tier]), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i), k = .72 + .55 * fbm(v.x * 1.3 + 5, v.y * 1.3 + v.z * 1.7 + 5) + (tier > 3 ? .1 * fbm(v.x * 6 + 9, v.y * 6 + v.z * 5) : 0); p.setXYZ(i, v.x * k, Math.max(-.4, v.y * k * .8), v.z * k); } g.computeVertexNormals();
       const im = new THREE.InstancedMesh(g, this.mat({ color: 0xffffff, map: tier === 1 ? null : tex.rock, rough: .95 }), S.rocks.length), o = new THREE.Object3D(), c = new THREE.Color(), rc = col(mixc(theme.ground2, [150, 138, 126], .45)); S.rocks.forEach((r, i) => { const k = 1.2 + r.v ** 3 * 9; o.position.set(r.x, this.heightAt(r.x, r.z) + k * .1, r.z); o.rotation.y = r.r; o.scale.set(k * 1.2, k * (.8 + r.s * .4), k); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.copy(rc).multiplyScalar((.8 + r.v * .4) * (tier === 1 ? 1 : 1.7))); }); im.castShadow = im.receiveShadow = tier >= 4; im.computeBoundingSphere(); this.group.add(im); }
@@ -162,7 +166,7 @@ export class World {
 
 // ───────── Textures: scanned photos, shrunk to whatever the era could hold, plus small painted ones.
 export async function loadTextures(tier, theme, skyName, aniso, low) {
-  const L = new THREE.ImageLoader(), img = f => L.loadAsync('tex/' + f + '.jpg'), size = [0, 0, 64, 256, 512, 1024][tier], out = { avg: {}, low }, near = tier === 2;
+  const L = new THREE.ImageLoader(), img = f => L.loadAsync('tex/' + f + '.jpg'), size = [0, 0, 64, 256, 512, 1024][tier], out = { avg: {}, low }, near = tier === 2, place = Object.keys(THEMES).find(k => THEMES[k] === theme);
   const fin = (t, srgb = true) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (near) { t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; } else t.anisotropy = tier >= 4 ? aniso : tier === 3 ? 2 : 1; return t; };
   const shrink = (im, s, posterise) => { const c = canvas(s, s), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, s, s); if (posterise) { const D = g.getImageData(0, 0, s, s); let avg = 0; for (let i = 0; i < D.data.length; i += 4) avg += (D.data[i] + D.data[i + 1] + D.data[i + 2]) / 3; avg /= s * s; for (let i = 0; i < D.data.length; i += 4) { const v = (D.data[i] + D.data[i + 1] + D.data[i + 2]) / 3, k = 172 + (v - avg) * (posterise); D.data[i] = D.data[i + 1] = D.data[i + 2] = Math.max(60, Math.min(255, k)); } g.putImageData(D, 0, 0); } return c; };
   const average = im => { const c = shrink(im, 16), d = c.getContext('2d').getImageData(0, 0, 16, 16).data, a = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) a[k] += d[i + k] / 256; return new THREE.Color().setRGB(a[0] / 255, a[1] / 255, a[2] / 255, THREE.SRGBColorSpace); };
@@ -176,6 +180,7 @@ export async function loadTextures(tier, theme, skyName, aniso, low) {
   out.wall = painted(64, 32, (g, w, h) => { g.fillStyle = '#eee'; g.fillRect(0, 0, w, h); for (let i = 0; i < 90; i++) { const v = 190 + Math.random() * 60 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * w, Math.random() * h, 5, 3); } g.fillStyle = '#777'; g.fillRect(0, h - 3, w, 3); });
   const trees = new THREE.TextureLoader().loadAsync('tex/trees.webp').then(t => { if (near) { const c = canvas(480, 192), g = c.getContext('2d'); g.drawImage(t.image, 0, 0, 480, 192); t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; } else { t.anisotropy = 4; } t.colorSpace = THREE.SRGBColorSpace; out.trees = t; });
   const [road, g1, g2, rock, cracks] = await Promise.all([img(tier <= 3 ? 'cracks' : 'asphalt'), img(theme.tex), img(theme.tex2), img('dirt'), img('cracks'), trees]);
+  if (tier >= 3) await loadPlaces(out, tier, place, low, { fin, shrink, painted });
   if (tier <= 3) { out.road = fin(new THREE.CanvasTexture(shrink(road, size, 1.3))); out.ground = fin(new THREE.CanvasTexture(shrink(g1, size, 1.7))); out.rock = fin(new THREE.CanvasTexture(shrink(rock, size, 1.4))); out.concrete = out.wall; out.water = fin(new THREE.CanvasTexture(shrink(g1, 64, .8))); return out; }
   const tx = (im, srgb = true) => { const t = new THREE.Texture(im); t.needsUpdate = true; return fin(t, srgb); };
   out.avg = { asphalt: average(road), [theme.tex]: average(g1), [theme.tex2]: average(g2) }; Object.assign(out, { road: tx(road), ground: tx(g1), ground2: tx(g2), rock: tx(rock), cracks: tx(cracks) }); out.concrete = tx(cracks); out.concrete = fin(new THREE.CanvasTexture(shrink(cracks, 256, .5)));

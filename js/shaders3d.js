@@ -62,12 +62,12 @@ export function roadSurface(mat, { width, wet, cracks, tint }) {
 }
 
 // Ground: two scanned surfaces blended by noise, with a worn gravel edge beside the road.
-export function landSurface(mat, { tex2, tint, tint2, edge, scale, soft }) {
+export function landSurface(mat, { tex2, tint, tint2, edge, scale, soft, cliff, bands, snow }) {
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uT2: { value: tex2 }, uC1: { value: tint }, uC2: { value: tint2 }, uE: { value: edge } });
-    s.vertexShader = swap(s.vertexShader, '#include <common>', '#include <common>\nattribute float aOut; varying float vOut; varying vec3 vWp;');
-    s.vertexShader = swap(s.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvOut = aOut; vWp = position;');
-    s.fragmentShader = swap(s.fragmentShader, '#include <common>', '#include <common>\nuniform sampler2D uT2; uniform vec3 uC1, uC2, uE; varying float vOut; varying vec3 vWp;' + NOISE);
+    Object.assign(s.uniforms, { uT2: { value: tex2 }, uC1: { value: tint }, uC2: { value: tint2 }, uE: { value: edge }, uCliff: { value: cliff } });
+    s.vertexShader = swap(s.vertexShader, '#include <common>', '#include <common>\nattribute float aOut; varying float vOut; varying vec3 vWp; varying vec3 vUp;');
+    s.vertexShader = swap(s.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvOut = aOut; vWp = position; vUp = normal;');
+    s.fragmentShader = swap(s.fragmentShader, '#include <common>', '#include <common>\nuniform sampler2D uT2; uniform vec3 uC1, uC2, uE; uniform sampler2D uCliff; varying float vOut; varying vec3 vWp; varying vec3 vUp;' + NOISE);
     s.fragmentShader = swap(s.fragmentShader, '#include <map_fragment>', `
       vec2 w = vWp.xz * ${scale.toFixed(3)}; float n = fb(vWp.xz * .028), m = fb(vWp.xz * .35);
       vec3 g1 = texture2D(map, w).rgb * .6 + texture2D(map, w * .23 + .4).rgb * .5, g2 = texture2D(uT2, w * .8).rgb * .6 + texture2D(uT2, w * .19).rgb * .5;
@@ -75,6 +75,10 @@ export function landSurface(mat, { tex2, tint, tint2, edge, scale, soft }) {
       g *= .62 + .6 * fb(vWp.xz * .011 + 5.) + .22 * m;
       float worn = smoothstep(${soft.toFixed(1)}, .0, vOut + (m - .5) * 2.4);
       g = mix(g, uE * (.55 + .75 * dot(texture2D(uT2, w * 1.7).rgb, vec3(.5))), worn);
+      ${cliff ? `vec3 up = normalize(vUp); float steep = smoothstep(.93, .8, up.y + (m - .5) * .12) * smoothstep(14., 26., vOut); vec2 side = abs(up.x) > abs(up.z) ? vWp.zy : vWp.xy;
+      vec3 rk = texture2D(uCliff, side * .055).rgb * .7 + texture2D(uCliff, side * .013 + .3).rgb * .6; float bed = vWp.y * .32 + fb(vWp.xz * .02) * 3.;
+      rk *= mix(vec3(1.), mix(vec3(1.25, .82, .6), vec3(1.05, 1., .9), smoothstep(.3, .7, vn(vec2(bed, 3.)))) * (.75 + .5 * vn(vec2(bed * 2.7, 9.))), ${bands.toFixed(2)}); g = mix(g, rk, steep);` : ''}
+      ${snow ? 'float cold = smoothstep(46., 68., vWp.y + (n - .5) * 46. + (m - .5) * 10.) * smoothstep(.62, .84, normalize(vUp).y); g = mix(g, vec3(.8, .84, .9) * (.86 + .2 * m), cold);' : ''}
       diffuseColor.rgb *= g;`);
   };
   return mat;
