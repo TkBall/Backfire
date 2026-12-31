@@ -1,5 +1,7 @@
 # Backfire
 
+![The same race in ten slices, from 1974 dots to a modern cockpit](img/share.jpg)
+
 One circuit, ten eras of racing games, with rockets out of both ends.
 
 **Play it:** https://tkball.github.io/Backfire/
