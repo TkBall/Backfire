@@ -37,6 +37,7 @@ Then open http://localhost:8000
 | How rivals think | `js/rivals.js` |
 | Race rules, damage, pick-ups, and handling from 1974 to 1997 | `js/sim.js` |
 | Realistic car physics, 2002 to today: tyres, springs, weight, power | `js/dynamics.js`, `js/gearbox.js` |
+| Paint schemes, numbers, wings and wheels (2002 to today) | `js/liveries.js`, chosen per driver in `js/drivers.js` |
 | Colours, trees, hills | `js/scenery.js` |
 | Drawing, 1974 to 1992 | `js/render2d.js` |
 | Drawing, 1993 to today | `js/render3d.js`, `js/build3d.js`, `js/cars3d.js`, `js/shaders3d.js` |
@@ -47,7 +48,7 @@ Then open http://localhost:8000
 
 ## Credits
 
-- **Car model, 2002 onwards:** ["Car Concept"](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: simplified into three detail levels, repainted, some parts removed. The car pictures used from 1982 to 1992 are made from the same model. This credit must stay.
+- **Car model, 2002 onwards:** ["Car Concept"](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: simplified into three detail levels, corner shading baked in, repainted, logos and some parts removed, wings, wheels and trim added. The car pictures used from 1982 to 1992 are made from the same model. This credit must stay.
 - **Skies and surfaces:** [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), CC0.
 - **Trees:** grown with [EZ-Tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck, MIT (`licenses/ez-tree-LICENSE.txt`).
 - **Sounds, 2002 onwards:** built from CC0 recordings on [OpenGameArt](https://opengameart.org), including work by qubodup and Black Lodge Games.

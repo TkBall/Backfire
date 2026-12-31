@@ -1,9 +1,14 @@
 // Car bodies: hand-made boxes for 1993 and 1997, the detailed model (at three detail levels) afterwards.
 import * as THREE from 'three';
 import { GLTFLoader } from './../lib/loaders/GLTFLoader.js';
+import { paintScheme, paintMaterial, carbonMaterial, buildWing, buildTrim, buildRim, tyreLettering } from './liveries.js';
 
 let modelPromise = null;
-export const loadModel = () => modelPromise ??= import('./../lib/car-model.js').then(m => new GLTFLoader().parseAsync(Uint8Array.from(atob(m.default), c => c.charCodeAt(0)).buffer, '')).then(g => g.scene);
+const loadModel = () => modelPromise ??= import('./../lib/car-model.js').then(m => new GLTFLoader().parseAsync(Uint8Array.from(atob(m.default), c => c.charCodeAt(0)).buffer, '')).then(g => {
+  // Move every vertex to its real place on the car, so paint schemes can be projected by position.
+  g.scene.updateMatrixWorld(true); g.scene.traverse(m => { if (!m.isMesh) return; const G = m.geometry; for (const n of ['position', 'normal']) { const a = G.attributes[n], f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) f.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3); G.setAttribute(n, new THREE.BufferAttribute(f, 3)); } G.applyMatrix4(m.matrixWorld); });
+  g.scene.traverse(o => { o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.setScalar(1); }); return g.scene;
+});
 const C = h => new THREE.Color(h);
 
 // ── 1993 / 1997: a wedge built from a handful of quads
@@ -31,24 +36,34 @@ export function boxCar(driver, tier, makeMat) {
   return { group, body, wheels };
 }
 
-// ── 2002 onwards: the detailed model, repainted per driver
-export async function modelCar(driver, tier, isPlayer, night) {
-  const src = await loadModel(), fancy = tier >= 5, lod = tier === 3 ? 'lo' : tier === 4 ? (isPlayer ? 'hi' : 'mid') : isPlayer ? 'hi' : 'mid', group = new THREE.Group(), body = new THREE.Group(), made = {}; group.add(body);
-  const S = (c, r, m, x = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...x });
-  const lamp = new THREE.MeshStandardMaterial({ color: 0x300000, emissive: 0xff1a08, emissiveIntensity: .6, roughness: .3 });
-  const paint = (c, second) => { const k = C(c); if (tier === 3) return S(k, .16, .35, { envMapIntensity: 1.6 }); if (tier === 4) return S(k, .24, .45, { envMapIntensity: 1.25 }); return isPlayer ? new THREE.MeshPhysicalMaterial({ color: k, roughness: second ? .42 : .38, metalness: .35, clearcoat: 1, clearcoatRoughness: .04 }) : S(k.lerp(new THREE.Color(.12, .12, .13), .22), .22, .5, { envMapIntensity: 1.3 }); };
+// ── 2002 onwards: the detailed model, with its own paint scheme, wheels and wing for every driver
+export async function modelCar(driver, tier, isPlayer, night, { low = false } = {}) {
+  const src = await loadModel(), fancy = tier === 5, own = isPlayer, look = driver.look, lod = tier === 3 ? 'lo' : own ? (low ? 'mid' : 'hi') : low ? 'lo' : 'mid', group = new THREE.Group(), body = new THREE.Group(), made = {}; group.add(body);
+  const S = (c, r, m, x = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, vertexColors: true, ...x });
+  const lamp = S(0x300000, .3, 0, { emissive: 0xff1a08, emissiveIntensity: .6 }), disc = S(0x8f9298, .35, 1, { emissive: 0xff3a08, emissiveIntensity: 0 }), detail = { tier, own, low };
+  const carbon = carbonMaterial(detail), paint = paintMaterial(paintScheme(driver, tier === 3 || low ? 512 : 1024), detail), rimPaint = S(C(look.rimColor), .24, .85), cabin = fancy && own;
   const pick = (name, old) => made[name] ??= (
-    /^Paint 1/.test(name) ? paint(driver.color) : /^Paint 2/.test(name) ? paint(driver.color2, true) :
-    /Glass/.test(name) ? S(0x05080b, .03, .0, tier === 3 ? { envMapIntensity: 1.8 } : { transparent: true, opacity: fancy && isPlayer ? .08 : .72, envMapIntensity: 1.3 }) :
-    /Brakelight/.test(name) ? lamp : /Headlight/.test(name) ? S(0xffffff, .2, .1, { emissive: 0xfff2d8, emissiveIntensity: night ? 6 : 1.6 }) : /Signal/.test(name) ? S(0x401800, .3, 0) :
-    /Mirror/.test(name) ? S(0xe8eef4, .02, 1) : /Rim2|Disc/.test(name) ? S(0xb8bcc4, .22, 1) : /Rim1/.test(name) ? S(0x121215, .35, .4) : /Hardware/.test(name) ? S(0x8a8c92, .3, 1) :
-    /Tire/.test(name) ? Object.assign(S(0x141414, .9, 0), { normalMap: old.normalMap, map: null }) :
-    /Interior 3/.test(name) ? S(fancy && isPlayer ? C('#4a4a52') : C(driver.color).multiplyScalar(.55), .7, 0, { normalMap: old.normalMap, envMapIntensity: fancy && isPlayer ? 2.6 : 1 }) : /Interior|Panel|Floormat/.test(name) ? S(fancy && isPlayer ? 0x26262b : 0x17171a, .72, 0, { normalMap: old.normalMap, envMapIntensity: fancy && isPlayer ? 2.6 : 1 }) :
-    S(0x101013, .6, .1, { envMapIntensity: fancy && isPlayer ? 2.2 : 1 }));
-  const part = name => { const o = src.getObjectByName(name); if (!o) throw new Error('CarPartMissing: ' + name); const c = o.clone(true); c.traverse(m => { if (m.isMesh) { m.material = pick(m.material.name, m.material); m.castShadow = tier >= 4; m.receiveShadow = fancy; m.material.side = THREE.DoubleSide; } }); return c; };
-  body.add(part(lod + '_body')); if (tier === 4 || fancy && !isPlayer) body.add(part('mid_inside'));
-  const wheels = []; for (const [x, z] of [[.98, 1.49], [-.98, 1.49], [.98, -1.31], [-.98, -1.31]]) { const hub = new THREE.Group(), spin = new THREE.Group(), w = part((lod === 'hi' ? (fancy ? 'mid' : 'hi') : lod) + '_wheel'); w.rotation.y = x > 0 ? 0 : Math.PI; spin.add(w); hub.position.set(x, .38, z); hub.add(spin); group.add(hub); wheels.push({ hub, spin }); }
-  let steer = null, inside = null;
-  if (fancy && isPlayer) { inside = part('hi_inside'); body.add(inside); steer = new THREE.Group(); steer.add(part('hi_steer')); steer.position.set(0, .64, .93); body.add(steer); }
-  return { group, body, wheels, lamp, steer, inside, part };
+    /^Paint 1/.test(name) ? paint : /^Paint 2/.test(name) ? carbon :
+    /Glass/.test(name) ? S(own && fancy ? 0x05080b : 0x0a1014, .02, 0, { vertexColors: false, transparent: tier > 3, opacity: cabin ? .1 : .62, envMapIntensity: tier === 3 ? 1.8 : 1.6, depthWrite: tier === 3 }) :
+    /Brakelight/.test(name) ? lamp : /Headlight/.test(name) ? S(0xffffff, .2, .1, { emissive: 0xfff2d8, emissiveIntensity: night ? 7 : 2.2 }) : /Signal/.test(name) ? S(0x5a2400, .25, 0) :
+    /Mirror/.test(name) ? S(0xe8eef4, .02, 1) : /Rim2/.test(name) ? rimPaint : /Rim1/.test(name) ? S(0x141416, .32, .5) : /Disc/.test(name) ? disc : /^Brake$/.test(name) ? S(C(driver.color2).lerp(C('#c01810'), .35), .35, .3) : /Hardware/.test(name) ? S(0x8a8c92, .3, 1) :
+    /Tiretread/.test(name) ? S(0x131314, .96, 0) : /Tireside/.test(name) ? S(0x18181a, .78, 0) :
+    /Interior 3/.test(name) ? S(cabin ? C('#5a5a62') : C(driver.color).multiplyScalar(.5), .7, 0, { normalMap: old.normalMap, envMapIntensity: cabin ? 2.6 : 1 }) : /Interior|Panel|Floormat/.test(name) ? S(cabin ? 0x2c2c32 : 0x17171a, .72, 0, { normalMap: old.normalMap, envMapIntensity: cabin ? 2.6 : 1 }) :
+    S(0x111114, .6, .1, { envMapIntensity: cabin ? 2.2 : 1 }));
+  const dress = o => { o.traverse(m => { if (m.isMesh) { m.castShadow = tier >= 4 && !m.material.transparent; m.receiveShadow = tier >= 4; } }); return o; };
+  const part = name => { const o = src.getObjectByName(name); if (!o) throw new Error('CarPartMissing: ' + name); const c = o.clone(true); c.traverse(m => { if (m.isMesh) { m.material = pick(m.material.name, m.material); m.material.side = THREE.DoubleSide; } }); return dress(c); };
+  // Rivals carry a light version too: only the one that suits their distance is shown.
+  const close = [], far = [], sort = (list, parent, o) => { list.push(o); parent.add(o); return o; }, swaps = !own && lod === 'mid';
+  sort(close, body, part(lod + '_body')); if (tier >= 4 && !cabin && lod !== 'lo') sort(close, body, part('mid_inside')); if (swaps) sort(far, body, part('lo_body'));
+  body.add(dress(buildWing(look.wing, carbon, paint)), dress(buildTrim(carbon, S(0x9a9da2, .18, 1, { vertexColors: false }), tier)));
+  const wheels = [], fine = lod === 'hi' && !cabin ? 'hi' : lod === 'lo' ? 'lo' : 'mid', lettering = tier > 3 ? tyreLettering() : null;
+  for (const [x, z] of [[.98, 1.49], [-.98, 1.49], [.98, -1.31], [-.98, -1.31]]) {
+    const hub = new THREE.Group(), side = new THREE.Group(), spin = new THREE.Group(), turn = new THREE.Group(); hub.position.set(x, .38, z); side.rotation.y = x > 0 ? 0 : Math.PI; hub.add(side); side.add(turn); turn.add(spin); sort(close, spin, part(fine + '_tyre'));
+    sort(close, spin, look.rims === 'star' ? part(fine + '_rim') : dress(buildRim(look.rims, rimPaint, pick('Rim1'), tier))); if (lettering && lod !== 'lo') sort(close, spin, lettering.clone()); if (fine !== 'lo') sort(close, side, part(fine + '_caliper')); if (swaps) { sort(far, spin, part('lo_tyre')); sort(far, spin, part('lo_rim')); }
+    // Left and right wheels face opposite ways, so they must turn opposite ways too.
+    group.add(hub); wheels.push({ hub, spin, way: x > 0 ? 1 : -1 });
+  }
+  let near = true; const setNear = on => { if (on === near) return; near = on; for (const o of close) o.visible = on; for (const o of far) o.visible = !on; }; for (const o of far) o.visible = false;
+  let steer = null, inside = null; if (cabin) { inside = part('hi_inside'); body.add(inside); steer = new THREE.Group(); steer.add(part('hi_steer')); steer.children[0].position.set(0, 0, 0); steer.position.set(0, .64, .93); body.add(steer); }
+  return { group, body, wheels, lamp, disc, steer, inside, setNear: swaps ? setNear : null };
 }

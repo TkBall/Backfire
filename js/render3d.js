@@ -56,7 +56,7 @@ export class WorldRenderer {
   async makeCars() {
     const { tier, theme } = this, shadowTex = (() => { const c = canvas(64, 64), g = c.getContext('2d'); if (tier <= 2) { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(12, 4, 40, 56); } else { g.filter = 'none'; for (let i = 0; i < 14; i++) { g.fillStyle = `rgba(0,0,0,${tier >= 4 ? .055 : .06})`; g.beginPath(); g.roundRect(4 + i, 2 + i, 56 - 2 * i, 60 - 2 * i, 12); g.fill(); } } return new THREE.CanvasTexture(c); })();
     this.cars = await Promise.all(this.race.cars.map(async c => {
-      const v = tier <= 2 ? boxCar(c.driver, tier, o => this.worldMat(o)) : await modelCar(c.driver, tier, c.isPlayer, theme.night), blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); blob.renderOrder = 2;
+      const v = tier <= 2 ? boxCar(c.driver, tier, o => this.worldMat(o)) : await modelCar(c.driver, tier, c.isPlayer, theme.night, { low: this.quality === 'low' }), blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); blob.renderOrder = 2;
       this.S.add(v.group, blob); return { ...v, c, blob, roll: 0, pitch: 0, dip: 0 };
     })); this.me = this.cars.find(v => v.c.isPlayer); if (tier === 5) this.makeCockpit();
   }
@@ -107,13 +107,19 @@ export class WorldRenderer {
   snapCamera() { const c = this.race.player; this.ch = c.h; this.cy = c.y; }
   toggleView() { this.inside = !this.inside; }
 
+  // True for a rival sitting right between the chase camera and your car.
+  blocksView(c) { const dx = c.x - this.cam.position.x, dz = c.z - this.cam.position.z, f = dx * Math.cos(this.ch) + dz * Math.sin(this.ch), l = Math.abs(-dx * Math.sin(this.ch) + dz * Math.cos(this.ch)); return f > -3 && f < 4.4 && l < 1.9; }
+
   poseCars(dt) {
     const T = this.T; for (const v of this.cars) { const c = v.c, f = 1.4, ahead = T.heightAt(c.x + Math.cos(c.h) * f, c.z + Math.sin(c.h) * f, c.idx), behind = T.heightAt(c.x - Math.cos(c.h) * f, c.z - Math.sin(c.h) * f, c.idx), slope = c.air ? v.slope * .985 : Math.atan2(ahead - behind, 2 * f); v.slope = slope;
       v.pitch = damp(v.pitch, slope, c.air ? 2 : 14, dt); const g = c.yaw * c.speed / this.race.era.grip; v.roll = damp(v.roll, THREE.MathUtils.clamp(-g * .045, -.07, .07), 7, dt); v.dip = damp(v.dip, (c.input.brake > 0 && c.speed > 3 ? .022 : 0) - (c.input.gas > 0 && c.speed < this.race.era.vmax * .6 ? .012 : 0), 7, dt);
       const jit = c.air ? 0 : Math.sin(this.time * 47 + c.id) * .004 * Math.min(1, c.speed / 40) * (c.off ? 5 : 1); v.group.position.set(c.x, c.y + jit, c.z); if (c.body) { v.pitch = c.body.pitch; v.group.rotation.set(-c.body.pitch, Math.PI / 2 - c.h, c.body.roll, 'YXZ'); v.wheels.forEach((w, i) => { w.hub.position.y = .38 + THREE.MathUtils.clamp(c.body.travel[i], -.09, .11); }); }
       else { v.group.rotation.set(-v.pitch, Math.PI / 2 - c.h, 0, 'YXZ'); v.body.rotation.set(v.dip, 0, v.roll); }
-      const st = c.body ? c.body.delta : c.input.steer * .32 * (1 - .5 * Math.min(1, c.speed / 60)); v.wheels.forEach((w, i) => { w.spin.rotation.x = c.wheel / 3 / .37; if (i < 2) w.hub.rotation.y = -st; }); const gy = T.heightAt(c.x, c.z, c.idx), up = Math.max(0, c.y - gy); v.blob.position.set(c.x, gy + .035, c.z); v.blob.rotation.set(-slope * (c.air ? 0 : 1), Math.PI / 2 - c.h, 0, 'YXZ'); v.blob.material.opacity = Math.max(0, 1 - up * .3); v.blob.scale.setScalar(1 + up * .1);
-      if (v.lamp) v.lamp.emissiveIntensity = c.input.brake > .1 && !this.race.over ? (this.tier >= 4 ? 7 : 1.6) : this.theme.night ? 1.6 : .35; v.group.visible = true; v.body.visible = !(c.safe > .8 && c.wreck <= 0 && c.spin <= 0 && (this.time * 12 | 0) & 1); if (v.steer) v.steer.rotation.z = damp(v.steer.rotation.z, c.input.steer * .75 * (1 - .45 * Math.min(1, c.speed / 60)), 12, dt); }
+      const st = c.body ? c.body.delta : c.input.steer * .32 * (1 - .5 * Math.min(1, c.speed / 60)); v.wheels.forEach((w, i) => { w.spin.rotation.x = c.wheel / 3 / .37 * (w.way ?? 1); if (i < 2) w.hub.rotation.y = -st; }); const gy = T.heightAt(c.x, c.z, c.idx), up = Math.max(0, c.y - gy); v.blob.position.set(c.x, gy + .035, c.z); v.blob.rotation.set(-slope * (c.air ? 0 : 1), Math.PI / 2 - c.h, 0, 'YXZ'); v.blob.material.opacity = Math.max(0, 1 - up * .3); v.blob.scale.setScalar(1 + up * .1);
+      if (v.setNear) { const d = Math.hypot(c.x - this.cam.position.x, c.z - this.cam.position.z); if (d < 34) v.setNear(true); else if (d > 40) v.setNear(false); }
+      if (v.disc) { v.heat = damp(v.heat ?? 0, c.input.brake * Math.min(1, Math.abs(c.speed) / 45), c.input.brake > .2 ? 1.6 : .5, dt); v.disc.emissiveIntensity = Math.max(0, v.heat - .18) * (this.tier >= 4 ? 5 : 1); }
+      if (v.lamp) v.lamp.emissiveIntensity = c.input.brake > .1 && !this.race.over ? (this.tier >= 4 ? 7 : 1.6) : this.theme.night ? 1.6 : .35; v.group.visible = c.isPlayer || this.inside || !this.blocksView(c); // never let a car sit inside the chase camera
+      v.body.visible = !(c.safe > .8 && c.wreck <= 0 && c.spin <= 0 && (this.time * 12 | 0) & 1); if (v.steer) v.steer.rotation.z = damp(v.steer.rotation.z, c.input.steer * .75 * (1 - .45 * Math.min(1, c.speed / 60)), 12, dt); }
   }
 
   placeCamera(dt) {
