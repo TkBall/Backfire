@@ -27,7 +27,7 @@ class Places {
   }
   build() {
     this.findCorners(); this.pits(); this.stands(); this.bridge(); this.marshals(); this.boards();
-    this[this.name](); this.fences(); this.finishTrees(); this.kit.finish(); people(this.w, this.crowds.filter(g => !g.seated), this.fine); people(this.w, this.crowds.filter(g => g.seated), false);
+    this[this.name](); this.fences(); this.finishTrees(); this.placeStands(); this.kit.finish(); people(this.w, this.crowds.filter(g => !g.seated), this.fine); people(this.w, this.crowds.filter(g => g.seated), false);
     // Detailed rocks only beside the road, in batches by stretch of road so those behind you cost nothing.
     for (const [k, all] of Object.entries(this.rocks)) {
       if (!all.length) continue; const batches = {}, mat = this.w.mat({ map: this.tex['rock_' + k], rough: .95, side: /cliff|face/.test(k) ? THREE.DoubleSide : THREE.FrontSide }), reach = this.T.wall + (/boulder/.test(k) ? 9 : 24);
@@ -69,16 +69,27 @@ class Places {
 
   // ───────── Trackside, on every circuit
   crowd(list, x, y, z, ry) { list.push({ x, y, z, ry: ry + (this.rnd() - .5) * .7, s: .92 + this.rnd() * .16, v: this.rnd() }); }
-  standBlock(f, rows, roof, group) {
-    const L = 10.5, seat = rgb(...[[196, 44, 40], [44, 84, 160], [208, 170, 40]][group.hue ??= this.crowds.length % 3]), grey = rgb(150, 152, 156), full = this.fine ? .8 : this.low ? .3 : .55;
-    for (let r = 0; r < rows; r++) { const y = 1.4 + r * .52, z = -1 - r * .95; f.box('concrete', 0, -2.5, z, L, y + 2.5, .95, grey, { uv: [5, 5] }); f.box('plain', 0, y, z - .3, L - .3, .32, .32, seat); for (let n = 0; n < 17; n++) if (this.rnd() < full) { const p = f.world(-L / 2 + .45 + n * .6, y, z + .05); this.crowd(group, p[0], p[1] - (this.rnd() < .7 ? .3 : 0), p[2], f.ry); } }
-    const back = -1 - rows * .95 - .1, top = 1.4 + rows * .52; f.box('ribbed', 0, -2.5, back, L, top + 3.4, .25, rgb(196, 200, 206), { uv: [4, 40] }); f.box('plain', 0, .4, -.42, L, 1.5, .12, rgb(236, 236, 232));
-    if (roof) { f.quad('thin', [-L / 2, top + 4.6, .8], [L / 2, top + 4.6, .8], [L / 2, top + 3.4, back - .6], [-L / 2, top + 3.4, back - .6], rgb(238, 238, 240)); f.box('plain', 0, top + 4.2, .8, L, .7, .12, seat); for (const e of [-1, 1]) { f.rod('steel', [e * L / 2, -2, back - .3], [e * L / 2, top + 3.6, back - .3], .13, rgb(90, 94, 100)); f.rod('steel', [e * L / 2, top + .2, back], [e * L / 2, top + 4.4, -1.2], .08, rgb(90, 94, 100)); } }
+  // One bay of the Blender grandstand: the crowd sits where the model has seats, leaving the stairs and tunnel clear.
+  standBlock(f, rows, size, group) {
+    const full = this.fine ? .8 : this.low ? .3 : .55, tunnel = rows >= 9;
+    for (let r = 0; r < rows; r++) for (let n = 0; n < 17; n++) { const x = -5.25 + .45 + n * .6; if (Math.abs(x) < .7 || tunnel && r >= 2 && r <= 4 && Math.abs(x) < 1.75 || this.rnd() >= full) continue; const up = this.rnd() < .3, p = f.world(x, 1.4 + r * .52 - (up ? 0 : .36), -1 - r * .95 + (up ? .22 : -.02)); this.crowd(group, p[0], p[1], p[2], f.ry); }
+    f.quad('ads', [-5.2, .1, .04], [5.2, .1, .04], [5.2, 1.22, .04], [-5.2, 1.22, .04], WHITE, this.adUv(this.taken.length * 3 % 8)); (group.bays ??= []).push({ x: f.x, y: f.y, z: f.z, ry: f.ry }); group.size = size;
   }
-  stand(i, s, blocks, rows, roof) { let made = 0; const group = []; this.walk(s, this.T.wall + 3.6, 10.55, j => { if (made >= blocks) return; const f = this.plot(j, s, 3.4, 10.4, rows * .95 + 2.4); if (!f) return false; made++; this.standBlock(f, rows, roof, group); this.markFence(j, s, 4); }, i, i + this.steps(blocks * 11 + 30)); if (group.length) { group.seated = true; this.crowds.push(group); } return made; }
+  placeStands() {
+    const { w, tex } = this, side = { side: THREE.DoubleSide, vertexColors: true }, body = w.mat({ ...side, rough: .62, metal: .1 }), seats = w.mat({ ...side, rough: .42 }), hues = [[206, 40, 36], [36, 82, 168], [214, 168, 30]]; let n = 0;
+    body.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+      { vec3 g = vec3(.3, .4, .3); irradiance = mix(vec3(dot(irradiance, g)), irradiance, .3);
+      #if defined( STANDARD ) && defined( USE_ENVMAP )
+        iblIrradiance = mix(vec3(dot(iblIrradiance, g)), iblIrradiance, .3); radiance = mix(vec3(dot(radiance, g)), radiance, .5);
+      #endif
+      }`); }; // under the roof you see seats and concrete, not green grass
+    for (const g of this.crowds) if (g.bays) { const gap = (a, b) => { const d = a && b ? Math.hypot(a.x - b.x, a.z - b.z) : 0; return d > 9 && d < 13 ? d : 0; }; g.bays.forEach((b, i) => { const m = [gap(g.bays[i - 1], b), gap(b, g.bays[i + 1])].filter(Boolean); if (m.length) b.s = [Math.max(...m) / 10.5 + .002, 1, 1]; }); // stretch each bay a touch so neighbours meet
+      const k = g.size + (this.fine ? '_hi_' : '_lo_'), hue = rgb(...hues[n++ % 3]); instanced(w, tex.standShapes[k + 'body'], body, g.bays); instanced(w, tex.standShapes[k + 'tint'], seats, g.bays, { color: () => hue }); }
+  }
+  stand(i, s, blocks, rows, size) { let made = 0; const group = []; this.walk(s, this.T.wall + 3.6, 10.55, j => { if (made >= blocks) return; const f = this.plot(j, s, 3.4, 10.4, rows * .95 + 2.4); if (!f) return false; made++; this.standBlock(f, rows, size, group); this.markFence(j, s, 4); }, i, i + this.steps(blocks * 11 + 30)); if (group.length) { group.seated = true; this.crowds.push(group); } return made; }
   stands() {
-    this.stand(this.T.N - this.steps(62), -1, this.name === 'city' ? 4 : 7, 11, true); let n = 0;
-    for (const c of this.hard) { if (n >= 4) break; if (this.stand(Math.round((c.a + c.b) / 2) - this.steps(16), c.out, n < 2 ? 4 : 3, n < 2 ? 9 : 6, n === 0) > 1) n++; }
+    this.stand(this.T.N - this.steps(62), -1, this.name === 'city' ? 4 : 7, 11, 'main'); let n = 0;
+    for (const c of this.hard) { if (n >= 4) break; if (this.stand(Math.round((c.a + c.b) / 2) - this.steps(16), c.out, n < 2 ? 4 : 3, n < 2 ? 9 : 6, n === 0 ? 'mid_roof' : n < 2 ? 'mid' : 'small') > 1) n++; }
   }
   pits() {
     const dark = rgb(28, 30, 34), team = [[210, 44, 38], [36, 88, 170], [240, 186, 40], [34, 130, 88], [232, 232, 230], [226, 110, 34], [90, 60, 150], [40, 44, 52]]; let n = 0;

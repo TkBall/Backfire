@@ -90,10 +90,10 @@ export function plantCards(world, list, map) {
   if (hi) { mesh.castShadow = true; mesh.customDepthMaterial = billboard(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: .4, side: THREE.DoubleSide }), false); }
 }
 
-// Scanned rocks, shared by every circuit that needs them.
-let rockPromise = null;
-const loadRocks = () => rockPromise ??= import('../lib/rocks.js').then(m => new GLTFLoader().parseAsync(Uint8Array.from(atob(m.default), c => c.charCodeAt(0)).buffer, '')).then(g => {
-  const out = {}; g.scene.updateMatrixWorld(true); g.scene.traverse(m => { if (!m.isMesh) return; const G = m.geometry, f = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'uv']) { const a = G.attributes[n], b = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) b[i * a.itemSize + k] = a.getComponent(i, k); f.setAttribute(n, new THREE.BufferAttribute(b, a.itemSize)); } f.setIndex(G.index); f.applyMatrix4(m.matrixWorld); f.normalizeNormals(); out[m.name || m.parent.name] = f; }); return out;
+// 3D models, kept so each is only read once: scanned rocks, and the grandstand made in Blender.
+const shapes = {};
+const loadShapes = file => shapes[file] ??= import('../lib/' + file + '.js').then(m => new GLTFLoader().parseAsync(Uint8Array.from(atob(m.default), c => c.charCodeAt(0)).buffer, '')).then(g => {
+  const out = {}; g.scene.updateMatrixWorld(true); g.scene.traverse(m => { if (!m.isMesh) return; const G = m.geometry, f = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'uv', 'color']) { const a = G.attributes[n]; if (!a) continue; const b = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) b[i * a.itemSize + k] = a.getComponent(i, k); f.setAttribute(n, new THREE.BufferAttribute(b, a.itemSize)); } f.setIndex(G.index); f.applyMatrix4(m.matrixWorld); f.normalizeNormals(); out[m.name || m.parent.name] = f; }); return out;
 });
 
 // ───────── Pictures: scanned photos plus a few signs painted here. Only what this circuit needs is fetched.
@@ -109,7 +109,8 @@ export async function loadPlaces(out, tier, name, low, { fin, shrink, painted })
   for (const p of need.photos) if (p === 'container') { photo('container', 'container'); if (fine) photo('container_n', 'container_n', false); } else if (p === 'paving' || p === 'cliff' || p === 'quarry') photo(p, p);
   jobs.push(new THREE.TextureLoader().loadAsync('tex/plants.webp').then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; out.plants = t; }));
   if (hi && name === 'city') jobs.push(new THREE.TextureLoader().loadAsync('tex/light_city.webp').then(t => { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; out.baked = t; }));
-  if (need.rocks) { jobs.push(loadRocks().then(r => { out.rockShapes = r; })); for (const k of ['boulder1', 'boulder2', 'cliff1', 'cliff2', 'face']) photo('rock_' + k, 'rock_' + k); }
+  if (need.rocks) { jobs.push(loadShapes('rocks').then(r => { out.rockShapes = r; })); for (const k of ['boulder1', 'boulder2', 'cliff1', 'cliff2', 'face']) photo('rock_' + k, 'rock_' + k); }
+  jobs.push(loadShapes('grandstand').then(r => { out.standShapes = r; }));
   const q = tier === 3 ? .5 : 1, R = seeded('paint' + name), font = (px, w = 900) => `${w} ${px}px "Saira Extra Condensed","Arial Narrow",Arial,sans-serif`;
   const sign = (g, x, y, w, h, text, bg, fg, italic = false) => { g.fillStyle = bg; g.fillRect(x, y, w, h); g.fillStyle = fg; g.font = (italic ? 'italic ' : '') + font(h * .74); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + h * .56, w * .9); };
   // Trackside advertising: eight boards on one sheet, two across and four down.
