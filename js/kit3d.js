@@ -68,9 +68,9 @@ export function instanced(world, geo, mat, list, { shadow = true, color = null }
 
 // The same, split into patches of ground. A patch out of sight is skipped, a far one uses the simpler shape `lo`,
 // and past `far` metres it is not drawn at all. World.focus() makes the choice each frame.
-export function spread(world, list, hi, lo, mat, { near = 60, far = 1e9, size = 90, shadow = true, color = null } = {}) {
+export function spread(world, list, hi, lo, mat, { near = 60, far = 1e9, size = 90, shadow = true, color = null, shadowMat = null } = {}) {
   const cells = new Map(); for (const o of list) { const k = Math.floor(o.x / size) + ',' + Math.floor(o.z / size); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(o); }
-  for (const c of cells.values()) { const x = c.reduce((a, o) => a + o.x, 0) / c.length, z = c.reduce((a, o) => a + o.z, 0) / c.length, r = Math.max(...c.map(o => Math.hypot(o.x - x, o.z - z))), make = g => g && instanced(world, g, mat, c, { shadow, color }), b = make(lo), a = hi && hi !== lo ? make(hi) : null; world.patches.push({ x, z, r, a, b, near, far }); }
+  for (const c of cells.values()) { const x = c.reduce((a, o) => a + o.x, 0) / c.length, z = c.reduce((a, o) => a + o.z, 0) / c.length, r = Math.max(...c.map(o => Math.hypot(o.x - x, o.z - z))), make = g => { const m = g && instanced(world, g, mat, c, { shadow, color }); if (m && shadowMat) m.customDepthMaterial = shadowMat; return m; }, b = make(lo), a = hi && hi !== lo ? make(hi) : null; world.patches.push({ x, z, r, a, b, near, far }); }
 }
 
 // Spectators, crew and marshals, made in Blender in ten poses. Items: {x, y, z, ry, s, v, shirt, pose}.
@@ -111,7 +111,7 @@ export function plantCards(world, list, map) {
 
 // 3D models, kept so each is only read once: scanned rocks, and the grandstand made in Blender.
 const shapes = {};
-const loadShapes = file => shapes[file] ??= import('../lib/' + file + '.js').then(m => new GLTFLoader().parseAsync(Uint8Array.from(atob(m.default), c => c.charCodeAt(0)).buffer, '')).then(g => {
+export const loadShapes = file => shapes[file] ??= import('../lib/' + file + '.js').then(m => new GLTFLoader().parseAsync(Uint8Array.from(atob(m.default), c => c.charCodeAt(0)).buffer, '')).then(g => {
   const out = {}; g.scene.updateMatrixWorld(true); g.scene.traverse(m => { if (!m.isMesh) return; const G = m.geometry, f = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'uv', 'color']) { const a = G.attributes[n]; if (!a) continue; const b = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) b[i * a.itemSize + k] = a.getComponent(i, k); f.setAttribute(n, new THREE.BufferAttribute(b, a.itemSize)); } f.setIndex(G.index); f.applyMatrix4(m.matrixWorld); f.normalizeNormals(); out[m.name || m.parent.name] = f; }); return out;
 });
 

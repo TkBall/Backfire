@@ -85,31 +85,33 @@ export function landSurface(mat, { tex2, tint, tint2, edge, scale, soft, cliff, 
 }
 
 // Photo trees that always turn to face you, lit as if they were round.
-export function billboard(mat, lit) {
+// Closer than `near` metres they give way to solid trees (trees3d.js).
+export function billboard(mat, lit, near = 0) {
   const vert = `
     vec3 root = vec3(aInst.xyz); vec3 toCam = cameraPosition - root; vec2 f = normalize(toCam.xz + 1e-4); vec3 rt = vec3(f.y, 0., -f.x);
     vec3 transformed = root + rt * position.x * aSize.x * aSize.z + vec3(0., position.y * aSize.y, 0.);
     transformed.xz += rt.xz * sin(uTime * 1.3 + root.x) * .012 * aSize.y * position.y * position.y;`;
   mat.onBeforeCompile = s => {
-    s.uniforms.uTime = TIME; s.uniforms.uGlow = GLOW;
-    s.vertexShader = swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 aInst; attribute vec3 aSize; attribute vec3 aTint; attribute float aCell; uniform float uTime; varying vec3 vTint; varying vec2 vQ;');
+    s.uniforms.uTime = TIME; s.uniforms.uGlow = GLOW; s.uniforms.uEye = EYE;
+    s.vertexShader = swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 aInst; attribute vec3 aSize; attribute vec3 aTint; attribute float aCell; uniform float uTime; uniform vec3 uEye; varying float vFar; varying vec3 vTint; varying vec2 vQ;');
     s.vertexShader = swap(s.vertexShader, '#include <uv_vertex>', `#include <uv_vertex>
       vTint = aTint; vQ = position.xy;
       #ifdef USE_MAP
         vMapUv = vec2((mod(aCell, 5.) + position.x + .5) / 5., (position.y + (aCell < 5. ? 1. : 0.)) * .5 * .996 + .002);
       #endif`);
-    s.vertexShader = swap(s.vertexShader, '#include <begin_vertex>', vert);
+    s.vertexShader = swap(s.vertexShader, '#include <begin_vertex>', vert + (near ? `\nvFar = smoothstep(${near - 3}., ${near + 3}., distance(root.xz, uEye.xz)); if (vFar <= 0.) transformed = root;` : '\nvFar = 1.;'));
     if (lit) {
       s.vertexShader = swap(s.vertexShader, '#include <beginnormal_vertex>', `vec3 fN = normalize(vec3(cameraPosition.x - aInst.x, 0., cameraPosition.z - aInst.z)); vec3 rN = vec3(fN.z, 0., -fN.x);
         vec3 objectNormal = normalize(rN * position.x * 2.2 * aSize.z + vec3(0., (position.y - .45) * 1.6 + .35, 0.) + fN * .55);`);
     }
-    s.fragmentShader = swap(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vTint; varying vec2 vQ;');
-    s.fragmentShader = swap(s.fragmentShader, '#include <map_fragment>', `vec4 tx = texture2D(map, vMapUv); diffuseColor *= vec4(tx.rgb * vTint * (.62 + .5 * vQ.y), tx.a);`);
+    s.fragmentShader = swap(s.fragmentShader, '#include <common>', '#include <common>\nvarying float vFar; varying vec3 vTint; varying vec2 vQ;');
+    s.fragmentShader = swap(s.fragmentShader, '#include <map_fragment>', `if (vFar < 1. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) >= vFar) discard; vec4 tx = texture2D(map, vMapUv); diffuseColor *= vec4(tx.rgb * vTint * (.62 + .5 * vQ.y), tx.a);`);
     if (lit) s.fragmentShader = swap(s.fragmentShader, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGlow;').replace('varying vec2 vQ;', 'varying vec2 vQ; uniform vec3 uGlow;');
   };
+  mat.customProgramCacheKey = () => 'billboard' + !!lit + near;
   return mat;
 }
-export const TIME = { value: 0 };
+export const TIME = { value: 0 }, EYE = { value: new THREE.Vector3() }; // seconds, and where the viewer is
 export const GLOW = { value: new THREE.Vector3() }; // light passing through leaves
 
 // Real blades of grass that follow the camera, standing on the same land as everything else.

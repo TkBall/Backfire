@@ -5,7 +5,7 @@ import { SKIES } from './skies.js';
 import { Damage } from './damage3d.js';
 import { World, loadTextures, col } from './build3d.js';
 import { boxCar, modelCar } from './cars3d.js';
-import { ParticleCloud, FilmPass, TIME, GLOW, bakedLight } from './shaders3d.js';
+import { ParticleCloud, FilmPass, TIME, GLOW, bakedLight, EYE } from './shaders3d.js';
 import { canvas, PICKUP_COLOR } from './sprites.js';
 import { REDLINE } from './gearbox.js';
 
@@ -144,7 +144,7 @@ export class WorldRenderer {
   setFov(f, dt) { this.cam.fov = damp(this.cam.fov, f, 5, dt); this.cam.updateProjectionMatrix(); }
 
   render(dt) {
-    const { R, S, cam, race, tier } = this, P = race.player; this.time += dt; TIME.value = this.time; this.pace(dt); this.poseCars(dt); this.damage?.update(dt, this.time); this.placeCamera(dt); this.dome.position.copy(cam.position); this.world.focus(cam.position);
+    const { R, S, cam, race, tier } = this, P = race.player; this.time += dt; TIME.value = this.time; this.pace(dt); this.poseCars(dt); this.damage?.update(dt, this.time); this.placeCamera(dt); EYE.value.copy(cam.position); this.dome.position.copy(cam.position); this.world.focus(cam.position);
     this.cloud.update(this.fx.parts, tier <= 2 ? 1 : this.theme.night ? .35 : Math.min(1, .45 + this.sky.power * .12)); if (this.skids) this.layRubber();
     for (const k in this.pool) { let n = 0; for (const s of race.shots) if (s.type === k && n < 10) { const m = this.pool[k][n++]; m.visible = true; m.position.set(s.x, s.y, s.z); m.rotation.y = Math.PI / 2 - s.h; if (k === 'mine') m.userData.lamp.color.setRGB(((this.time * 6 | 0) & 1 ? 1 : .15) * (tier >= 4 ? 8 : 1), .05, .02); } for (; n < 10; n++) this.pool[k][n].visible = false; }
     for (const { p, m } of this.picks) { m.visible = p.wait <= 0; m.rotation.y = this.time * 1.8; m.position.y = p.y + 1 + Math.sin(this.time * 2.4) * .14; }

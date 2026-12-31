@@ -54,6 +54,7 @@ Then open http://localhost:8000
 | Paint schemes, numbers, wings and wheels (2002 to today) | `js/liveries.js`, chosen per driver in `js/drivers.js` |
 | Body shapes of the cars (2002 to today) | `js/shapes.js`, extra parts in `tools/blender/carparts.py`, chosen per driver in `js/drivers.js` |
 | Dents, debris and loose wings (2002 to today) | `js/damage3d.js` |
+| Solid trees near the road (today, Full detail) | `js/trees3d.js` |
 | Colours, trees, hills | `js/scenery.js` |
 | What stands around each circuit, 2002 to today | `js/places3d.js`, built from the pieces in `js/kit3d.js` |
 | Drawing, 1974 to 1992 | `js/render2d.js` |
@@ -67,7 +68,7 @@ Then open http://localhost:8000
 
 - **Car model, 2002 onwards:** ["Car Concept"](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: simplified into three detail levels, reshaped into four body styles with extra parts made in Blender, dented when hit, corner shading baked in, repainted, logos and some parts removed, wings, wheels and trim added. The car pictures used from 1982 to 1992 are made from the same model. This credit must stay.
 - **Skies, surfaces, building fronts, rocks, cliffs and desert plants:** [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), CC0. The grandstand, pits and people were modelled, and the light on Harbour Street baked, in [Blender](https://www.blender.org) with the scripts in `tools/blender`.
-- **Trees:** grown with [EZ-Tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck, MIT (`licenses/ez-tree-LICENSE.txt`).
+- **Trees, flat and solid (the palms are our own):** grown with [EZ-Tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck, MIT (`licenses/ez-tree-LICENSE.txt`).
 - **Sounds, 2002 onwards:** built from CC0 recordings on [OpenGameArt](https://opengameart.org), including work by qubodup and Black Lodge Games.
 - **3D library:** [three.js](https://threejs.org), MIT (`licenses/three.js-LICENSE.txt`). `lib/loaders/GLTFLoader.js` has one small change, marked in the file.
 

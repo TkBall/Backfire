@@ -5,9 +5,11 @@ import { THEMES, noise, fbm, seeded, makeLand, placeScenery } from './scenery.js
 import { roadSurface, landSurface, billboard, wobble, grassField } from './shaders3d.js';
 import { canvas } from './sprites.js';
 import { loadPlaces, spread } from './kit3d.js';
+import { loadTrees, solidTrees, SWAP } from './trees3d.js';
 import { furnish, reshape } from './places3d.js';
 
 export const col = (c, m = 1) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace).multiplyScalar(m);
+const GAIN = [.5, .5, .55, .72, .66]; // brightness of solid leaves, matched to the photos: oak, ash, pine, aspen, palm
 const mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 export class World {
@@ -145,12 +147,14 @@ export class World {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); const im = new THREE.InstancedMesh(g, this.mat({ vertexColors: true, side: THREE.DoubleSide }), list.length), o = new THREE.Object3D(); list.forEach((t, i) => { const k = 6 + t.s * 5; o.position.set(t.x, this.heightAt(t.x, t.z) - .2, t.z); o.rotation.y = t.r; o.scale.set(k, k, k); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.computeBoundingSphere(); this.group.add(im);
   }
   photoTrees(list) {
-    const { tier, theme, tex } = this; if (!list.length) return; const n = list.length, q = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), g = new THREE.InstancedBufferGeometry(); g.index = q.index; g.attributes.position = q.attributes.position; g.attributes.uv = q.attributes.uv; g.attributes.normal = q.attributes.normal; g.instanceCount = n;
-    const I = new Float32Array(n * 4), S = new Float32Array(n * 3), Ti = new Float32Array(n * 3), Ce = new Float32Array(n); list.forEach((t, i) => { const cell = theme.trees[Math.floor(t.v * theme.trees.length) % theme.trees.length], k = (cell >= 8 ? 8 : cell >= 4 && cell < 6 ? 10 : 8.5) + t.s * 7; I.set([t.x, this.heightAt(t.x, t.z) - .25, t.z, 0], i * 4); S.set([k, k, t.r > 3.14 ? 1 : -1], i * 3); const b = .85 + ((t.r * 7) % 1) * .4, w = ((t.r * 13) % 1 - .5) * .22; const lush = cell < 2 ? 1.75 : cell < 4 ? 1.25 : cell < 6 ? 1.35 : 1; Ti.set([b * (1 + w) * lush, b * lush, b * (1 - w) * lush], i * 3); Ce[i] = cell; });
+    const { tier, theme, tex, T } = this, solid = tex.treeShapes ? [] : null, near = solid ? SWAP : 0; if (!list.length) return; const n = list.length, q = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), g = new THREE.InstancedBufferGeometry(); g.index = q.index; g.attributes.position = q.attributes.position; g.attributes.uv = q.attributes.uv; g.attributes.normal = q.attributes.normal; g.instanceCount = n;
+    const I = new Float32Array(n * 4), S = new Float32Array(n * 3), Ti = new Float32Array(n * 3), Ce = new Float32Array(n); list.forEach((t, i) => { const cell = theme.trees[Math.floor(t.v * theme.trees.length) % theme.trees.length], k = (cell >= 8 ? 8 : cell >= 4 && cell < 6 ? 10 : 8.5) + t.s * 7; I.set([t.x, this.heightAt(t.x, t.z) - .25, t.z, 0], i * 4); S.set([k, k, solid || t.r > 3.14 ? 1 : -1], i * 3); const b = .85 + ((t.r * 7) % 1) * .4, w = ((t.r * 13) % 1 - .5) * .22; const lush = cell < 2 ? 1.75 : cell < 4 ? 1.25 : cell < 6 ? 1.35 : 1; Ti.set([b * (1 + w) * lush, b * lush, b * (1 - w) * lush], i * 3); Ce[i] = cell;
+      if (solid) { const [vx, vz] = T.point(this.probe(t.x, t.z).i - Math.round(40 / T.ds), 0); solid.push({ x: t.x, y: I[i * 4 + 1], z: t.z, k, cell, tint: new THREE.Color(...Ti.subarray(i * 3, i * 3 + 3)).multiplyScalar(GAIN[cell >> 1]), ry: Math.atan2(vx - t.x, vz - t.z) }); } }); // the side in the photo faces the cars coming towards it
+    if (solid) solidTrees(this, solid);
     g.setAttribute('aInst', new THREE.InstancedBufferAttribute(I, 4)); g.setAttribute('aSize', new THREE.InstancedBufferAttribute(S, 3)); g.setAttribute('aTint', new THREE.InstancedBufferAttribute(Ti, 3)); g.setAttribute('aCell', new THREE.InstancedBufferAttribute(Ce, 1));
-    const base = { map: tex.trees, alphaTest: tier >= 4 ? .42 : .5, side: THREE.DoubleSide }, m = tier === 5 || tier === 4 ? billboard(new THREE.MeshStandardMaterial({ ...base, roughness: 1, envMapIntensity: 1.5 }), true) : billboard(new THREE.MeshLambertMaterial(base), false);
+    const base = { map: tex.trees, alphaTest: tier >= 4 ? .42 : .5, side: THREE.DoubleSide }, m = tier === 5 || tier === 4 ? billboard(new THREE.MeshStandardMaterial({ ...base, roughness: 1, envMapIntensity: 1.5 }), true, near) : billboard(new THREE.MeshLambertMaterial(base), false);
     if (tier <= 3) m.color.setScalar(1.25); const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; this.group.add(mesh);
-    if (tier >= 4) { mesh.castShadow = true; const d = billboard(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex.trees, alphaTest: .42, side: THREE.DoubleSide }), false); mesh.customDepthMaterial = d; }
+    if (tier >= 4) { mesh.castShadow = true; const d = billboard(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex.trees, alphaTest: .42, side: THREE.DoubleSide }), false, near); mesh.customDepthMaterial = d; }
   }
   houses(list) {
     const { theme, tier, tex } = this; if (!list.length) return; const tall = theme.build >= .9, pal = [[222, 208, 188], [198, 176, 156], [206, 212, 216], [176, 120, 98], [232, 226, 214]], roof = col([112, 62, 52]);
@@ -188,6 +192,7 @@ export async function loadTextures(tier, theme, skyName, aniso, low) {
   out.wall = painted(64, 32, (g, w, h) => { g.fillStyle = '#eee'; g.fillRect(0, 0, w, h); for (let i = 0; i < 90; i++) { const v = 190 + Math.random() * 60 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * w, Math.random() * h, 5, 3); } g.fillStyle = '#777'; g.fillRect(0, h - 3, w, 3); });
   const trees = new THREE.TextureLoader().loadAsync('tex/trees.webp').then(t => { if (near) { const c = canvas(480, 192), g = c.getContext('2d'); g.drawImage(t.image, 0, 0, 480, 192); t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; } else { t.anisotropy = 4; } t.colorSpace = THREE.SRGBColorSpace; out.trees = t; });
   const [road, g1, g2, rock, cracks] = await Promise.all([img(tier <= 3 ? 'cracks' : 'asphalt'), img(theme.tex), img(theme.tex2), img('dirt'), img('cracks'), trees]);
+  if (tier === 5 && !low) { out.blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); out.blank.needsUpdate = true; await loadTrees(out, theme.trees, fin); }
   if (tier >= 3) await loadPlaces(out, tier, place, low, { fin, shrink, painted });
   if (tier <= 3) { out.road = fin(new THREE.CanvasTexture(shrink(road, size, 1.3))); out.ground = fin(new THREE.CanvasTexture(shrink(g1, size, 1.7))); out.rock = fin(new THREE.CanvasTexture(shrink(rock, size, 1.4))); out.concrete = out.wall; out.water = fin(new THREE.CanvasTexture(shrink(g1, 64, .8))); return out; }
   const tx = (im, srgb = true) => { const t = new THREE.Texture(im); t.needsUpdate = true; return fin(t, srgb); };
