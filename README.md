@@ -24,14 +24,14 @@ Backfire is a browser racing game in the spirit of *Supercars 2* and *Super Off 
 
 | | Keyboard | Touch |
 |---|---|---|
-| Steer | Arrows or A and D | Left thumb |
-| Accelerate and brake | Up and Down, or W and S | Automatic throttle, Brake button |
+| Steer | Arrows or A and D | Left thumb: buttons up to 1997, a thumb stick from 2002 |
+| Accelerate and brake | Up and Down, or W and S | Automatic throttle and a Brake button up to 1997, a lever from 2002: up to accelerate, down to brake |
 | Fire forwards / backwards | Space / B | Red up / down buttons |
 | Nitro | Shift | Nitro button |
 | Camera (3D eras) | C | |
 | Pause | P | Pause button |
 
-A gamepad works too.
+A gamepad works too, with proportional steering, throttle and brake. From 2002 the touch stick and lever are proportional as well: the further you push, the more you get. If you prefer buttons, choose them in Settings, where you can also show the frame rate.
 
 ## Running it on your own computer
 

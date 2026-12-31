@@ -38,6 +38,8 @@
   <button id="h-pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
 </div>
 <div id="pads" hidden>
+  <div class="stick" aria-label="Steering stick"><div class="ring"><b></b></div></div>
+  <div class="lever" aria-label="Accelerate and brake"><em></em><i></i><span>Go</span><span>Brake</span></div>
   <div class="left"><button data-pad="left" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M16 4 6 12l10 8z"/></svg></button><button data-pad="right" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="m8 4 10 8-10 8z"/></svg></button></div>
   <div class="right">
     <button data-pad="nitro" aria-label="Nitro"><b>Nitro</b><i data-n="nitro"></i></button><button data-pad="front" aria-label="Fire forwards"><svg viewBox="0 0 24 24"><path d="M12 3 5 11h4v9h6v-9h4z"/></svg><i data-n="front"></i></button>
@@ -45,6 +47,7 @@
     <button data-pad="gas" aria-label="Accelerate"><b>Go</b></button>
   </div>
 </div>
+<div id="meter" hidden></div>
 <main id="ui"></main>
 <script type="module" src="js/main.js"></script>
 </body>

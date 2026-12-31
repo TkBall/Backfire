@@ -66,6 +66,13 @@ export function instanced(world, geo, mat, list, { shadow = true, color = null }
   im.castShadow = shadow && world.tier >= 4; im.receiveShadow = world.tier >= 4; im.computeBoundingSphere(); world.group.add(im); return im;
 }
 
+// The same, split into patches of ground. A patch out of sight is skipped, a far one uses the simpler shape `lo`,
+// and past `far` metres it is not drawn at all. World.focus() makes the choice each frame.
+export function spread(world, list, hi, lo, mat, { near = 60, far = 1e9, size = 90, shadow = true, color = null } = {}) {
+  const cells = new Map(); for (const o of list) { const k = Math.floor(o.x / size) + ',' + Math.floor(o.z / size); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(o); }
+  for (const c of cells.values()) { const x = c.reduce((a, o) => a + o.x, 0) / c.length, z = c.reduce((a, o) => a + o.z, 0) / c.length, r = Math.max(...c.map(o => Math.hypot(o.x - x, o.z - z))), make = g => g && instanced(world, g, mat, c, { shadow, color }), b = make(lo), a = hi && hi !== lo ? make(hi) : null; world.patches.push({ x, z, r, a, b, near, far }); }
+}
+
 // Spectators and marshals. The shirt takes the person's colour; skin and trousers vary by themselves.
 const peopleGeo = {};
 function personGeometry(fine) {
@@ -76,10 +83,10 @@ function personGeometry(fine) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aSkin', new THREE.Float32BufferAttribute(S, 1)); g.computeVertexNormals(); return peopleGeo[fine] = g;
 }
 const SHIRTS = [[214, 52, 44], [238, 236, 228], [44, 92, 176], [240, 190, 50], [40, 44, 54], [70, 140, 88], [126, 146, 176], [196, 116, 60], [150, 60, 110], [104, 180, 210]];
-export function people(world, groups, fine) {
+export function people(world, list, fine) {
   const mat = world.mat({ rough: .95 }); mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSkin;').replace('#include <color_vertex>', `#include <color_vertex>
     { float h = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453), k = fract(h * 17.3); if (aSkin > 2.5) vColor.rgb = h < .3 ? vec3(.02, .015, .01) : h < .6 ? vec3(.09, .045, .02) : h < .8 ? vec3(.6, .6, .56) : vColor.rgb; else if (aSkin > 1.5) vColor.rgb = k < .5 ? vec3(.03, .045, .09) : k < .75 ? vec3(.2, .16, .1) : vec3(.03); else if (aSkin > .5) vColor.rgb = mix(vec3(.62, .36, .23), vec3(.16, .08, .045), k * k); }`); };
-  for (const g of groups) instanced(world, personGeometry(fine), mat, g, { shadow: false, color: p => p.shirt || rgb(...SHIRTS[p.v * 9.99 | 0]) });
+  spread(world, list, fine ? personGeometry(true) : null, personGeometry(false), mat, { near: 55, far: 480, size: 60, shadow: false, color: p => p.shirt || rgb(...SHIRTS[p.v * 9.99 | 0]) });
 }
 
 // Photographs of plants that turn to face the camera. Items: {x, y, z, w, h, cell, tint, flip}

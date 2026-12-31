@@ -55,7 +55,7 @@ export class RecordedSound extends RaceSound {
   update(inside) {
     if (!ctx || !this.race) return; const R = this.race, P = R.player, vm = R.era.vmax, f = Math.abs(P.speed) / vm, revs = P.rpm / REDLINE, dead = P.wreck > 0;
     if (!!inside !== !!this.cabin) { this.cabin = inside ? 1 : 0; glide(this.engTone.frequency, inside ? 2300 : 9000, .15); glide(this.boom.gain, inside ? 5 : 0, .15); glide(this.room.gain, inside ? .8 : 0, .15); glide(this.street.gain, inside ? .06 : .2, .15); }
-    const pull = P.input.gas > 0 && P.shift === 0 && !dead ? 1 : 0; if (this.load > .7 && !pull && P.shift === 0 && P.rpm > 5000) for (let i = 0, t = .06; i < 2 + Math.random() * 3; i++, t += .05 + Math.random() * .11) this.play('pop' + (1 + (Math.random() * 3 | 0)), .3 + Math.random() * .35, { delay: t, muffle: this.cabin ? .5 : 0 });
+    const pull = P.shift === 0 && !dead ? P.input.gas : 0; if (this.load > .7 && pull < .1 && P.shift === 0 && P.rpm > 5000) for (let i = 0, t = .06; i < 2 + Math.random() * 3; i++, t += .05 + Math.random() * .11) this.play('pop' + (1 + (Math.random() * 3 | 0)), .3 + Math.random() * .35, { delay: t, muffle: this.cabin ? .5 : 0 });
     this.load += (pull - this.load) * .35; this.flutter = (this.flutter ?? 0) * .9 + (Math.random() - .5) * (.0035 + (P.off ? .012 : 0)); // real revs are never perfectly still
     this.mine.run(P.rpm * (1 + this.flutter), this.load, dead ? 0 : (.42 + .5 * revs) * (.62 + .38 * this.load) * (P.shift > 0 ? .45 : 1) * (P.nitro > 0 ? 1.12 : 1));
     const list = R.cars.filter(c => c !== P && c.wreck <= 0).map(c => ({ c, d: Math.hypot(c.x - P.x, c.z - P.z) })).sort((a, b) => a.d - b.d);

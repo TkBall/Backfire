@@ -4,14 +4,14 @@ import { BOARD } from './tracks.js';
 import { THEMES, noise, fbm, seeded, makeLand, placeScenery } from './scenery.js';
 import { roadSurface, landSurface, billboard, wobble, grassField } from './shaders3d.js';
 import { canvas } from './sprites.js';
-import { loadPlaces } from './kit3d.js';
+import { loadPlaces, spread } from './kit3d.js';
 import { furnish, reshape } from './places3d.js';
 
 export const col = (c, m = 1) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace).multiplyScalar(m);
 const mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 export class World {
-  constructor(T, theme, tier, tex, probe, sky) { Object.assign(this, { T, theme, tier, tex, probe, sky, group: new THREE.Group(), rnd: seeded('w' + T.def.id) }); }
+  constructor(T, theme, tier, tex, probe, sky) { Object.assign(this, { T, theme, tier, tex, probe, sky, patches: [], group: new THREE.Group(), rnd: seeded('w' + T.def.id) }); }
 
   // One material recipe per era.
   mat(o = {}) {
@@ -22,6 +22,9 @@ export class World {
     return new THREE.MeshStandardMaterial({ roughness: rough, metalness: metal, envMapIntensity: env, ...rest });
   }
   add(geo, mat, shadow = false) { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow && this.tier >= 4; m.receiveShadow = this.tier >= 4; this.group.add(m); return m; }
+
+  // Chooses what to draw from here: detailed nearby, simple further off, nothing when too small to see.
+  focus(at) { for (const p of this.patches) { const d = Math.hypot(p.x - at.x, p.z - at.z) - p.r, fine = p.a && d < p.near; if (p.a) p.a.visible = !!fine; if (p.b) p.b.visible = !fine && d < p.far; } }
 
   build() {
     const { T, theme, tier } = this; this.land = makeLand(T, theme, this.probe); if (tier >= 3) this.land = reshape(this.land, T, this.probe);
@@ -50,7 +53,10 @@ export class World {
     for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) { const q = (j * stride * nx + i * stride) * 2, x = -m + i * stride * cell, z = -m + j * stride * cell, d = F[q + 1] - T.wall + T.W; P.push(x, F[q] - (d < 5 ? 1.6 : 0), z); O.push(Math.max(20, F[q + 1])); const n = fbm(x / 40, z / 40); c.copy(a).lerp(b, tier === 1 ? (n > .5 ? 1 : 0) : THREE.MathUtils.smoothstep(n, .4, .6)).lerp(rockc, THREE.MathUtils.smoothstep(F[q], 45, 85)); if (tier === 3 && T.def.theme === 'alpine') c.lerp(snow, THREE.MathUtils.smoothstep(F[q] + n * 30, 62, 84)); c.multiplyScalar(.9 + .25 * noise(x / 13, z / 13)); C.push(c.r, c.g, c.b); U.push(x * .09, z * .09); }
     for (let j = 0; j < gz - 1; j++) for (let i = 0; i < gx - 1; i++) { const q = j * gx + i; I.push(q, q + gx, q + 1, q + 1, q + gx, q + gx + 1); }
     const g = new THREE.BufferGeometry(), A = (n, v, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(v, s)); A('position', P, 3); A('aOut', O, 1); A('color', C, 3); A('uv', U, 2); g.setIndex(I); g.computeVertexNormals();
-    this.landMat = this.landMaterial(); this.add(g, this.landMat);
+    this.landMat = this.landMaterial();
+    if (tier < 3) this.add(g, this.landMat); else for (let ty = 0; ty < 4; ty++) for (let tx = 0; tx < 6; tx++) { // tiles, so the land behind you is skipped
+      const part = new THREE.BufferGeometry(), J = [], x0 = Math.floor(tx * (gx - 1) / 6), x1 = Math.floor((tx + 1) * (gx - 1) / 6), z0 = Math.floor(ty * (gz - 1) / 4), z1 = Math.floor((ty + 1) * (gz - 1) / 4); for (let j = z0; j < z1; j++) for (let i = x0; i < x1; i++) { const q = j * gx + i; J.push(q, q + gx, q + 1, q + 1, q + gx, q + gx + 1); }
+      for (const n in g.attributes) part.setAttribute(n, g.attributes[n]); part.setIndex(J); const b = new THREE.Box3(), v = new THREE.Vector3(); for (const q of J) b.expandByPoint(v.fromArray(P, q * 3)); part.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); this.add(part, this.landMat); }
     const W = T.W, wall = T.wall, at = off => s => i => { const [x, z] = T.point(i, s * (wall + off)); return this.land(x, z) - T.y[i]; };
     for (const s of [-1, 1]) {
       const v = this.ribbon([{ lat: s * (W - .3), dy: -.03 }, { lat: s * (W + 1.4), dy: -.02 }, { lat: s * (W + 4) }, { lat: s * wall }, { lat: s * (wall + 1.5), dy: .05 }, { lat: s * (wall + 6), dy: i => at(6)(s)(i) + .06 }, { lat: s * (wall + 13), dy: i => at(13)(s)(i) - .5 }], { step: tier === 1 ? 4 : 2, uv: (l, r) => [l * .09, r * .09] });
@@ -90,10 +96,12 @@ export class World {
       const g = this.ribbon(prof.map(([o, y]) => ({ lat: s * (w + o), dy: y })), { step: tier === 1 ? 4 : 2, uv: (l, r, c) => [r * .25, c.dy] });
       if (tier < 3) this.add(this.facet(g, r => (r >> 1) & 1 ? wc : stripe.clone().lerp(wc, .25)), this.mat({ vertexColors: true, side: THREE.DoubleSide, map: tex.wall }));
       else this.add(g, solid ? this.mat({ color: wc.clone().multiplyScalar(.75), map: tex.concrete, side: THREE.DoubleSide, rough: .8 }) : this.mat({ color: tier === 3 ? 0xc4c8ce : 0x9aa0a6, side: THREE.DoubleSide, rough: .38, metal: .9 }), true);
-      if (!solid && tier >= 3) { const n = Math.floor(T.N / 2), im = new THREE.InstancedMesh(new THREE.BoxGeometry(.12, 1, .12), this.mat({ color: 0x5a5c60, rough: .6, metal: .6 }), n), M = new THREE.Matrix4(); for (let i = 0; i < n; i++) { const j = i * 2, [x, z] = T.point(j, s * (w + .12)); im.setMatrixAt(i, M.makeTranslation(x, T.y[j] + .3, z)); } im.castShadow = tier >= 4; im.computeBoundingSphere(); this.group.add(im); }
+      if (!solid && tier >= 3) { const list = []; for (let j = 0; j < T.N; j += 2) { const [x, z] = T.point(j, s * (w + .12)); list.push({ x, y: T.y[j] + .3, z }); } spread(this, list, null, new THREE.BoxGeometry(.12, 1, .12), this.mat({ color: 0x5a5c60, rough: .6, metal: .6 }), { far: 190 }); }
     }
     // Tyre walls where cars arrive too fast
     const spots = []; for (let i = 0; i < T.N; i++) if (Math.abs(T.curv[i]) * T.k > .026) { const [x, z] = T.point(i, -Math.sign(T.curv[i]) * (w - .55)); if (!spots.length || Math.hypot(x - spots.at(-1)[0], z - spots.at(-1)[2]) > .86) spots.push([x, T.y[i], z, i]); }
+    if (tier >= 3) { const list = []; spots.forEach(([x, y, z], n) => { for (let l = 0; l < 3; l++) list.push({ x: x + Math.sin(n * 7 + l) * .03, y: y + .16 + l * .3, z, c: l === 1 && (n >> 2) & 1 ? stripe : l === 1 ? wc : null }); });
+      const dark = new THREE.Color(.03, .03, .033); spread(this, list, tier >= 4 ? new THREE.TorusGeometry(.27, .15, 7, 12).rotateX(Math.PI / 2) : null, new THREE.CylinderGeometry(.42, .42, .29, 8), this.mat({ rough: .9 }), { near: this.tex.low ? 16 : 32, far: 380, size: 60, color: o => o.c || dark }); if (theme.night || theme.build >= .9) this.lamps(); return; }
     const geo = tier >= 4 ? new THREE.TorusGeometry(.27, .15, 7, 12).rotateX(Math.PI / 2) : new THREE.CylinderGeometry(.42, .42, .3, tier === 1 ? 6 : 9), levels = 3, im = new THREE.InstancedMesh(geo, this.mat({ rough: .9 }), spots.length * levels), M = new THREE.Matrix4(), dark = new THREE.Color(.03, .03, .033);
     spots.forEach(([x, y, z, i], n) => { for (let l = 0; l < levels; l++) { im.setMatrixAt(n * levels + l, M.makeTranslation(x + Math.sin(n * 7 + l) * .03, y + .16 + l * .3, z)); im.setColorAt(n * levels + l, l === 1 && (n >> 2) & 1 ? stripe : l === 1 ? wc : dark); } }); im.castShadow = tier >= 4; im.receiveShadow = true; im.computeBoundingSphere(); this.group.add(im);
     if (theme.night || tier >= 3 && theme.build >= .9) this.lamps();

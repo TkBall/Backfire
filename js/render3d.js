@@ -74,7 +74,7 @@ export class WorldRenderer {
       cap(.029, .05, cloth, [x + s * .004, .038, -.05], [x + s * .012, -.03, -.052], h); cap(.026, .05, cloth, [x + s * .012, .03, -.062], [x + s * .02, -.035, -.066], h);
       for (let f = 0; f < 4; f++) { const y = .042 - f * .024; cap(.0115, .03, cloth, [x + s * .022, y, -.045], [x + s * .026, y - .003, .004], h); cap(.011, .025, cloth, [x + s * .026, y - .003, .004], [x - s * .006, y - .006, .024], h); }
       cap(.0135, .035, cloth, [x - s * .002, .045, -.052], [x - s * .034, .062, -.026], h); cap(.031, .03, trim, [x + s * .018, -.05, -.08], [x + s * .022, -.062, -.098], h); cap(.036, .16, suit, [x + s * .024, -.07, -.11], [x + s * .1, -.2, -.36], h); }
-    const rt = this.mirrorRT = new THREE.WebGLRenderTarget(this.quality === 'low' ? 256 : 512, this.quality === 'low' ? 64 : 128, { type: THREE.HalfFloatType, samples: 2 }); this.mcam = new THREE.PerspectiveCamera(20, 4, .3, 900);
+    const rt = this.mirrorRT = new THREE.WebGLRenderTarget(this.quality === 'low' ? 256 : 512, this.quality === 'low' ? 64 : 128, { type: THREE.HalfFloatType, samples: 2 }); this.mcam = new THREE.PerspectiveCamera(20, 4, .3, 420);
     const mg = new THREE.PlaneGeometry(.29, .056), uv = mg.attributes.uv; for (let i = 0; i < 4; i++) uv.setX(i, 1 - uv.getX(i)); const glass = this.mirror = new THREE.Mesh(mg, new THREE.MeshBasicMaterial({ map: rt.texture, toneMapped: false })), shell = new THREE.Mesh(new THREE.BoxGeometry(.306, .07, .03), new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: .45 })); const mt = new THREE.Group(); mt.add(shell, glass); glass.position.z = .0165; me.steer.position.y = .64; shell.scale.z = .02; glass.position.z = .001; [shell, glass].forEach((m, i) => { m.material.depthTest = m.material.depthWrite = false; m.material.transparent = true; m.renderOrder = 30 + i; m.castShadow = m.receiveShadow = false; }); this.S.add(mt); this.mirrorMount = mt;
   }
   drawDial(c) {
@@ -118,9 +118,10 @@ export class WorldRenderer {
       else { v.group.rotation.set(-v.pitch, Math.PI / 2 - c.h, 0, 'YXZ'); v.body.rotation.set(v.dip, 0, v.roll); }
       const st = c.body ? c.body.delta : c.input.steer * .32 * (1 - .5 * Math.min(1, c.speed / 60)); v.wheels.forEach((w, i) => { w.spin.rotation.x = c.wheel / 3 / .37 * (w.way ?? 1); if (i < 2) w.hub.rotation.y = -st; }); const gy = T.heightAt(c.x, c.z, c.idx), up = Math.max(0, c.y - gy); v.blob.position.set(c.x, gy + .035, c.z); v.blob.rotation.set(-slope * (c.air ? 0 : 1), Math.PI / 2 - c.h, 0, 'YXZ'); v.blob.material.opacity = Math.max(0, 1 - up * .3); v.blob.scale.setScalar(1 + up * .1);
       if (v.setNear) { const d = Math.hypot(c.x - this.cam.position.x, c.z - this.cam.position.z); if (d < 34) v.setNear(true); else if (d > 40) v.setNear(false); }
+      if (v.setDistant) { const d = Math.hypot(c.x - this.cam.position.x, c.z - this.cam.position.z); if (d < 46) v.setDistant(false); else if (d > 54) v.setDistant(true); }
       if (v.disc) { v.heat = damp(v.heat ?? 0, c.input.brake * Math.min(1, Math.abs(c.speed) / 45), c.input.brake > .2 ? 1.6 : .5, dt); v.disc.emissiveIntensity = Math.max(0, v.heat - .18) * (this.tier >= 4 ? 5 : 1); }
       if (v.lamp) v.lamp.emissiveIntensity = c.input.brake > .1 && !this.race.over ? (this.tier >= 4 ? 7 : 1.6) : this.theme.night ? 1.6 : .35; v.group.visible = c.isPlayer || this.inside || !this.blocksView(c); // never let a car sit inside the chase camera
-      v.body.visible = !(c.safe > .8 && c.wreck <= 0 && c.spin <= 0 && (this.time * 12 | 0) & 1); if (v.steer) v.steer.rotation.z = damp(v.steer.rotation.z, c.input.steer * .75 * (1 - .45 * Math.min(1, c.speed / 60)), 12, dt); }
+      const lit = !(c.safe > .8 && c.wreck <= 0 && c.spin <= 0 && (this.time * 12 | 0) & 1), away = v.away?.(); v.body.visible = lit && !away; if (v.distant) v.distant.visible = lit && away; if (v.steer) v.steer.rotation.z = damp(v.steer.rotation.z, c.input.steer * .75 * (1 - .45 * Math.min(1, c.speed / 60)), 12, dt); }
   }
 
   placeCamera(dt) {
@@ -140,7 +141,7 @@ export class WorldRenderer {
   setFov(f, dt) { this.cam.fov = damp(this.cam.fov, f, 5, dt); this.cam.updateProjectionMatrix(); }
 
   render(dt) {
-    const { R, S, cam, race, tier } = this, P = race.player; this.time += dt; TIME.value = this.time; this.pace(dt); this.poseCars(dt); this.placeCamera(dt); this.dome.position.copy(cam.position);
+    const { R, S, cam, race, tier } = this, P = race.player; this.time += dt; TIME.value = this.time; this.pace(dt); this.poseCars(dt); this.placeCamera(dt); this.dome.position.copy(cam.position); this.world.focus(cam.position);
     this.cloud.update(this.fx.parts, tier <= 2 ? 1 : this.theme.night ? .35 : Math.min(1, .45 + this.sky.power * .12)); if (this.skids) this.layRubber();
     for (const k in this.pool) { let n = 0; for (const s of race.shots) if (s.type === k && n < 10) { const m = this.pool[k][n++]; m.visible = true; m.position.set(s.x, s.y, s.z); m.rotation.y = Math.PI / 2 - s.h; if (k === 'mine') m.userData.lamp.color.setRGB(((this.time * 6 | 0) & 1 ? 1 : .15) * (tier >= 4 ? 8 : 1), .05, .02); } for (; n < 10; n++) this.pool[k][n].visible = false; }
     for (const { p, m } of this.picks) { m.visible = p.wait <= 0; m.rotation.y = this.time * 1.8; m.position.y = p.y + 1 + Math.sin(this.time * 2.4) * .14; }
@@ -149,7 +150,7 @@ export class WorldRenderer {
     if (this.head) { const m = this.me.group; this.head.position.set(0, .8, 2).applyMatrix4(m.matrixWorld); this.head.target.position.set(0, -.6, 30).applyMatrix4(m.matrixWorld); }
     if (this.world.blades) { const u = this.world.blades.material.uniforms, s = this.sky, k = s.power * .16 * (.4 + s.sun[1]); u.uCam.value.copy(cam.position); u.uLight.value.set(s.haze[0] * .75 * s.ambient + s.light[0] * k, s.haze[1] * .75 * s.ambient + s.light[1] * k, s.haze[2] * .75 * s.ambient + s.light[2] * k); }
     if (this.world.sea?.normalMap) this.world.sea.normalMap.offset.set(this.time * .02, this.time * .013); if (this.flare) this.moveFlare();
-    if (tier === 5) { if (this.me.inside) this.mirrorMount.visible = this.inside; if (this.inside) { if (((this.frame = (this.frame ?? 0) + 1) & 3) === 1) this.drawDial(P); if (this.frame & 1) this.renderMirror(P); } }
+    if (tier === 5) { if (this.me.inside) this.mirrorMount.visible = this.inside; if (this.inside) { if (((this.frame = (this.frame ?? 0) + 1) & 3) === 1) this.drawDial(P); if (this.frame % (this.quality === 'low' ? 3 : 2) === 1) this.renderMirror(P); } }
     if (this.film) { R.setRenderTarget(this.film.main); R.render(S, cam); this.film.run({ speed: Math.min(1.3, Math.abs(P.speed) / race.era.vmax + (P.nitro > 0 ? .4 : 0)), time: this.time, exposure: this.sky.exposure, hit: P.hitFlash * 4 }); } else R.render(S, cam);
   }
   renderMirror(P) {

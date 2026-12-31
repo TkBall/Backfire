@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { BOARD } from './tracks.js';
 import { fbm, seeded } from './scenery.js';
 import { DRIVERS } from './drivers.js';
-import { Kit, rgb, WHITE, instanced, people, plantCards } from './kit3d.js';
+import { Kit, rgb, WHITE, spread, people, plantCards } from './kit3d.js';
 
 // Shapes the land before anything is placed. The quarry is cut into flat benches and the desert into mesas.
 export function reshape(land, T, probe) {
@@ -28,13 +28,8 @@ class Places {
   }
   build() {
     this.findCorners(); this.pits(); this.stands(); this.bridge(); this.marshals(); this.boards();
-    this[this.name](); this.fences(); this.finishTrees(); this.placeStands(); this.kit.finish(); people(this.w, this.crowds.filter(g => !g.seated), this.fine); people(this.w, this.crowds.filter(g => g.seated), false);
-    // Detailed rocks only beside the road, in batches by stretch of road so those behind you cost nothing.
-    for (const [k, all] of Object.entries(this.rocks)) {
-      if (!all.length) continue; const batches = {}, mat = this.w.mat({ map: this.tex['rock_' + k], rough: .95, side: /cliff|face/.test(k) ? THREE.DoubleSide : THREE.FrontSide }), reach = this.T.wall + (/boulder/.test(k) ? 9 : 24);
-      for (const o of all) { const p = this.w.probe(o.x, o.z), near = this.fine && p.d < reach; (batches[near ? 'hi' + Math.floor(p.i / this.T.N * 9) : 'lo' + (o.x > BOARD.w * this.T.k / 2) + (o.z > BOARD.h * this.T.k / 2)] ??= []).push(o); }
-      for (const [b, list] of Object.entries(batches)) instanced(this.w, this.tex.rockShapes[k + '_' + b.slice(0, 2)], mat, list, { color: p => p.c || WHITE });
-    }
+    this[this.name](); this.fences(); this.finishTrees(); this.placeStands(); this.kit.finish(); people(this.w, this.crowds.filter(g => !g.seated).flat(), this.fine); people(this.w, this.crowds.filter(g => g.seated).flat(), false);
+    for (const [k, list] of Object.entries(this.rocks)) if (list.length) spread(this.w, list, this.fine ? this.tex.rockShapes[k + '_hi'] : null, this.tex.rockShapes[k + '_lo'], this.w.mat({ map: this.tex['rock_' + k], rough: .95, side: /cliff|face/.test(k) ? THREE.DoubleSide : THREE.FrontSide }), { near: /boulder/.test(k) ? 28 : 70, size: 130, color: p => p.c || WHITE });
     plantCards(this.w, this.plants, this.tex.plants);
   }
 
@@ -78,8 +73,8 @@ class Places {
   }
   placeStands() {
     const { w, tex } = this, side = { side: THREE.DoubleSide, vertexColors: true }, body = this.sheltered(w.mat({ ...side, rough: .62, metal: .1 })), seats = w.mat({ ...side, rough: .42 }), hues = [[206, 40, 36], [36, 82, 168], [214, 168, 30]]; let n = 0;
-    for (const g of this.crowds) if (g.bays) { this.meet(g.bays, 10.5);
-      const k = g.size + (this.fine ? '_hi_' : '_lo_'), hue = rgb(...hues[n++ % 3]); instanced(w, tex.standShapes[k + 'body'], body, g.bays); instanced(w, tex.standShapes[k + 'tint'], seats, g.bays, { color: () => hue }); }
+    const shape = (k, part) => [this.fine ? tex.standShapes[k + '_hi_' + part] : null, tex.standShapes[k + '_lo_' + part]], o = { near: 110, size: 60 };
+    for (const g of this.crowds) if (g.bays) { const hue = rgb(...hues[n++ % 3]); this.meet(g.bays, 10.5); spread(w, g.bays, ...shape(g.size, 'body'), body, o); spread(w, g.bays, ...shape(g.size, 'tint'), seats, { ...o, color: () => hue }); }
   }
   stand(i, s, blocks, rows, size) { let made = 0; const group = []; this.walk(s, this.T.wall + 3.6, 10.55, j => { if (made >= blocks) return; const f = this.plot(j, s, 3.4, 10.4, rows * .95 + 2.4); if (!f) return false; made++; this.standBlock(f, rows, size, group); this.markFence(j, s, 4); }, i, i + this.steps(blocks * 11 + 30)); if (group.length) { group.seated = true; this.crowds.push(group); } return made; }
   stands() {
@@ -101,7 +96,8 @@ class Places {
       const d = DRIVERS[bays.length], n = bays.length, c = new THREE.Color(d.color), at = f.world(0, 0, -6.1); bays.push({ x: at[0], y: at[1], z: at[2], ry: f.ry, c }); const u = n % 2 * .5, v = 1 - ((n >> 1) + 1) * .25; f.quad('teams', [-2.6, 3.65, -6], [2.6, 3.65, -6], [2.6, 4.36, -6], [-2.6, 4.36, -6], WHITE, [u, v, u + .5, v, u + .5, v + .25, u, v + .25]);
       if (this.hi) for (const [x, z, turn] of [[-3.9, -4.6, 0], [-1.7, -4.9, 2.6], [1.5, -4.4, .5], [3.6, -5, 3.4], [-2.9, -9, 1.5], [.8, -2, 0]]) if (this.rnd() < .75) { const p = f.world(x + this.rnd() * .5, .1, z); crew.push({ x: p[0], y: p[1], z: p[2], ry: f.ry + turn, s: 1, v: this.rnd(), shirt: c }); } }, T.N - this.steps(56), T.N + this.steps(48));
     if (crew.length) this.crowds.push(crew); if (!bays.length) return; this.meet(bays, 11);
-    const k = this.fine ? 'pit_hi_' : 'pit_lo_', side = { side: THREE.DoubleSide, vertexColors: true }; instanced(w, tex.pitShapes[k + 'body'], this.sheltered(w.mat({ ...side, rough: .6 })), bays); instanced(w, tex.pitShapes[k + 'tint'], w.mat({ ...side, rough: .4 }), bays, { color: b => b.c }); instanced(w, tex.pitShapes[k + 'glass'], w.mat({ ...side, rough: .08, metal: .4 }), bays); instanced(w, tex.pitShapes[k + 'glow'], new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1, .97, .9).multiplyScalar(this.hi ? 2.4 : 1) }), bays, { shadow: false });
+    const side = { side: THREE.DoubleSide, vertexColors: true }, put = (part, mat, o = {}) => spread(w, bays, this.fine ? tex.pitShapes['pit_hi_' + part] : null, tex.pitShapes['pit_lo_' + part], mat, { near: 90, size: 60, ...o });
+    put('body', this.sheltered(w.mat({ ...side, rough: .6 }))); put('tint', w.mat({ ...side, rough: .4 }), { color: b => b.c }); put('glass', w.mat({ ...side, rough: .08, metal: .4 }), { shadow: false }); put('glow', new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1, .97, .9).multiplyScalar(this.hi ? 2.4 : 1) }), { shadow: false });
   }
   // Stretches each bay a touch along the road so that neighbours meet.
   meet(bays, wide) { const gap = (a, b) => { const d = a && b ? Math.hypot(a.x - b.x, a.z - b.z) : 0; return d > wide - 1.5 && d < wide + 2.5 ? d : 0; }; bays.forEach((b, i) => { const m = [gap(bays[i - 1], b), gap(b, bays[i + 1])].filter(Boolean); if (m.length) b.s = [Math.max(...m) / wide + .002, 1, 1]; }); }
@@ -131,7 +127,7 @@ class Places {
     const { T, w } = this, street = this.theme.build >= .9; for (const c of this.corners) for (let i = c.a - this.steps(16); i < c.b + this.steps(16); i++) this.markFence((i + T.N) % T.N, c.out, 0);
     const mat = w.mat({ map: this.tex.mesh, transparent: true, depthWrite: false, side: THREE.DoubleSide, rough: .5 }), posts = [], top = street ? 4 : 3.6;
     for (const s of [-1, 1]) { const F = this.fence[s > 0 ? 1 : 0]; if (street) F.fill(1); let i = 0; while (i < T.N) { if (!F[i]) { i++; continue; } const a = i; while (i < T.N && F[i]) i++; if (i - a < 4) continue; const g = w.ribbon([{ lat: s * (T.wall + .95), dy: .7 }, { lat: s * (T.wall + .95), dy: top - .7 }, { lat: s * (T.wall + .45), dy: top }], { from: a, to: i, uv: (l, r, c) => [r / .55, c.dy / .55] }), m = w.add(g, mat, false); m.renderOrder = 3; for (let j = a; j < i; j++) posts.push([j, s]); } }
-    if (!posts.length) return; const g = new THREE.BoxGeometry(.09, top, .09).translate(0, top / 2, 0); instanced(w, g, w.mat({ color: 0x74787e, rough: .5, metal: .7 }), posts.map(([j, s]) => { const p = this.at(j, s * (T.wall + 1)); return { x: p[0], y: p[1], z: p[2], ry: -Math.atan2(T.tz[j], T.tx[j]) }; }), { shadow: this.fine });
+    if (!posts.length) return; const g = new THREE.BoxGeometry(.09, top, .09).translate(0, top / 2, 0); spread(w, posts.map(([j, s]) => { const p = this.at(j, s * (T.wall + 1)); return { x: p[0], y: p[1], z: p[2], ry: -Math.atan2(T.tz[j], T.tx[j]) }; }), null, g, w.mat({ color: 0x74787e, rough: .5, metal: .7 }), { shadow: this.fine, far: 330 });
   }
   // Knots of spectators on the banks outside the corners.
   spectators(count, gap = 3) {
@@ -199,7 +195,7 @@ class Places {
     S.box('front_panel', -.4 * L, 12.6, 0, 13, 27, 28, WHITE, { uv: [26, 38] }); S.box('lit', -.4 * L + 6.7, 34, 0, .3, 1.6, 26, lamp); for (let a = 0; a < 11; a++) for (let r = 0; r < 10; r++) for (let l = 0, m = 2 + (Math.sin(a * 1.7) + 1) * 2 + rnd() | 0; l < m; l++) boxes.push({ x: cx - 64 + a * 12.8, y: 11 + l * 2.6, z: shipZ - 12 + r * 2.6, ry: 0, c: pal[(a * 3 + r * 5 + l * 2 + rnd() * 3 | 0) % 8] });
     // ship-to-shore cranes
     const blue = rgb(226, 118, 34); for (let n = 0; n < 4; n++) { const f = this.kit.frame(cx - 90 + n * 58, -1, this.sea + 22, 0), R = (a, b, r) => f.rod('steel', a, b, r, blue); for (const x of [-9, 9]) { for (const z of [-11, 11]) R([x, 0, z], [x, 40, z], .8); R([x, 20, -11], [x, 40, 11], .4); R([x, 20, 11], [x, 40, -11], .4); R([x, 20, -11], [x, 20, 11], .6); R([x, 40, -11], [x, 40, 11], .6); } for (const z of [-11, 11]) R([-9, 40, z], [9, 40, z], .6); const up = n === 1; for (const x of [-3, 3]) { R([x, 41, -30], [x, 41, 11], .7); R([x, 41, 11], up ? [x, 82, 38] : [x, 41, 64], .7); R([x, 40, 2], [x, 62, 6], .5); R([x, 62, 6], up ? [x, 72, 32] : [x, 41.5, 50], .2); R([x, 62, 6], [x, 41.5, -28], .2); } for (let z = -28; z < 11; z += 6) R([-3, 41, z], [3, 41, z + 6], .15); f.box('ribbed', 0, 41.5, -22, 7, 4.5, 11, rgb(210, 212, 216), { uv: [4, 40] }); for (const x of [-9, 9]) f.box('lit', x, 19, -11.6, 1.6, .5, .5, lamp); f.box('beacon', 0, 62.2, 6, .7, .7, .7, WHITE); if (up) f.box('beacon', 0, 82.2, 38, .7, .7, .7, WHITE); }
-    if (boxes.length) { const g = new THREE.BoxGeometry(12.2, 2.59, 2.44), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * ((i >> 2) < 2 ? .8 : 4), u.getY(i)); instanced(w, g, w.mat({ map: this.tex.container, normalMap: this.fine ? this.tex.container_n : null, rough: .5, metal: .25 }), boxes, { color: p => rgb(...p.c, 1.15) }); }
+    if (boxes.length) { const g = new THREE.BoxGeometry(12.2, 2.59, 2.44), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * ((i >> 2) < 2 ? .8 : 4), u.getY(i)); spread(w, boxes, null, g, w.mat({ map: this.tex.container, normalMap: this.fine ? this.tex.container_n : null, rough: .5, metal: .25 }), { size: 130, color: p => rgb(...p.c, 1.15) }); }
     // tower blocks across the water and behind the yard
     for (let n = 0; n < 26; n++) { const d = 20, f = this.spot(60, 260, 30, d, 14); if (f) f.box('front_panel', 0, -4, -d / 2, 24 + rnd() * 6, 30 + rnd() ** 2 * 60, d, WHITE, { uv: [26, 38, rnd(), 0], top: 'plain', topColor: rgb(50, 52, 58) }); }
     if (this.tex.pool) { const m = new THREE.MeshBasicMaterial({ map: this.tex.pool, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, opacity: .5, fog: false }); for (const [i, s] of w.lampSpots) { const n = 4, g = w.ribbon([{ lat: s * (W + 1), dy: .05 }, { lat: s * (W - 6), dy: .06 }, { lat: s * (W - 13), dy: .06 }, { lat: s * (W - 21), dy: .06 }], { from: (i + T.N - n) % T.N, to: (i + T.N - n) % T.N + 2 * n, uv: (l, r) => [(Math.abs(l - s * (W + 1))) / 22, 0] }), u = g.attributes.uv; for (let k = 0; k < u.count; k++) u.setY(k, Math.floor(k / 4) / (2 * n)); const q = w.add(g, m, false); q.receiveShadow = false; q.renderOrder = 2; } }
