@@ -16,6 +16,18 @@ export const DRIVERS = [
   { name: 'Marlowe', color: '#ffd400', color2: '#d0202c', look: { shape: 'muscle', number: 99, livery: 'checks', wing: 'twin', rims: 'star', rimColor: '#d0202c', text: 'BACKFIRE' }, style: 'The Wildcard', about: 'Nitro first, questions later. Brilliant or in the wall.', pace: .99, brake: 1.07, line: .8, wobble: 1, nerve: 1, ram: .35, front: .6, rear: .6, nitro: 1, defend: 0 },
 ];
 
+// The cars you can choose. `stats` multiply the parts you have bought; anything not listed is unchanged. Rivals do not use them.
+export const CARS = {
+  super: { name: 'Supercar', about: 'Good at everything. The best place to start.', wing: 'duck', stats: {} },
+  muscle: { name: 'Muscle car', about: 'Explodes out of slow corners and shrugs off hits. Hard work in fast bends.', wing: 'twin', stats: { accel: 1.1, grip: .97, toughness: 1.12 } },
+  longtail: { name: 'Long-tail', about: 'The fastest on a long straight, but slow to get there and fragile.', wing: 'swan', stats: { vmax: 1.04, accel: .92, toughness: .92 } },
+  rally: { name: 'Rally car', about: 'Glued to the road and quick to stop. Runs out of speed on the straights.', wing: 'tall', stats: { grip: 1.032, brake: 1.05, vmax: .967, accel: .975 } },
+};
+// Kept well apart from the rivals' colours, so you can always find yourself: [name, main, second].
+export const COLOURS = [['Red', '#e5261f', '#f4f4f0'], ['Blue', '#1a46dc', '#f4f4f0'], ['Lime', '#a4ea1e', '#16181a'], ['Pink', '#ff4a9e', '#ffffff'], ['Burgundy', '#6e1426', '#f0d9a8'], ['Mint', '#96e6c6', '#12352f']];
+// Puts the player's choice on the first driver, which every era draws from.
+export function dressPlayer({ shape, colour }) { const c = CARS[shape], p = COLOURS[colour]; if (!c || !p) throw new Error('UnknownCar: ' + shape + ', ' + colour); Object.assign(DRIVERS[0], { color: p[1], color2: p[2], look: { ...DRIVERS[0].look, shape, wing: c.wing } }); }
+
 export const PARTS = [
   { id: 'engine', name: 'Engine', does: 'Faster acceleration' },
   { id: 'turbo', name: 'Turbo', does: 'Higher top speed' },
@@ -35,14 +47,15 @@ export const NITRO_COST = 250;
 export const PRIZES = [3200, 2400, 1900, 1500, 1200, 1000, 800, 700];
 export const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
 
-export function carStats(era, parts) {
+export function carStats(era, parts, car = 'super') {
+  const k = CARS[car].stats;
   const u = id => { if (!(id in parts)) throw new Error('MissingPart: ' + id); return parts[id]; };
   return {
-    accel: era.accel * (1 + u('engine') * .08),
-    vmax: era.vmax * (1 + u('turbo') * .025),
-    grip: era.grip * (1 + u('tyres') * .045),
-    brake: era.accel * 1.75 * (1 + u('brakes') * .07),
-    toughness: 1 + u('armour') * .22,
+    accel: era.accel * (1 + u('engine') * .08) * (k.accel ?? 1),
+    vmax: era.vmax * (1 + u('turbo') * .025) * (k.vmax ?? 1),
+    grip: era.grip * (1 + u('tyres') * .045) * (k.grip ?? 1),
+    brake: era.accel * 1.75 * (1 + u('brakes') * .07) * (k.brake ?? 1),
+    toughness: (1 + u('armour') * .22) * (k.toughness ?? 1),
   };
 }
 export const freshParts = () => ({ engine: 0, turbo: 0, tyres: 0, brakes: 0, armour: 0 });

@@ -16,6 +16,7 @@ Backfire is a browser racing game in the spirit of *Supercars 2* and *Super Off 
 
 - **Ten circuits:** parkland, desert, harbour streets, mountains, fenland, autumn woods, salt flats, an island, a quarry and docks at dusk
 - **Ten eras** of racing-game graphics, with sound and handling that age along with them
+- **Four cars to choose from**, each with its own strengths and its own view from the driver's seat, in six colours
 - **Seven rivals**, each with their own driving style, who upgrade their cars as you do
 - **Weapons that fire forwards and backwards**, plus mines and nitro
 - **A season** with points, prize money and a garage, or a single race on any circuit in any era
@@ -48,6 +49,7 @@ Then open http://localhost:8000
 | Circuit shapes, names, jumps | `js/tracks.js` |
 | Speed, grip and scale per era | `js/eras.js` |
 | Rival personalities, prices, prizes, weapons | `js/drivers.js` |
+| The cars and colours you can choose, and their strengths | `CARS` and `COLOURS` in `js/drivers.js`, pictures in `img/cars` |
 | How rivals think | `js/rivals.js` |
 | Race rules, damage, pick-ups, and handling from 1974 to 1997 | `js/sim.js` |
 | Realistic car physics, 2002 to today: tyres, springs, weight, power | `js/dynamics.js`, `js/gearbox.js` |

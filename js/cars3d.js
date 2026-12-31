@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './../lib/loaders/GLTFLoader.js';
 import { paintScheme, paintMaterial, carbonMaterial, buildWing, buildTrim, buildRim, tyreLettering } from './liveries.js';
-import { SHAPES, reshaper, slider, reshape } from './shapes.js';
+import { SHAPES, reshaper, slider, reshape, seatOf, seater } from './shapes.js';
 
 let modelPromise = null;
 const loadModel = () => modelPromise ??= import('./../lib/car-model.js').then(m => new GLTFLoader().parseAsync(Uint8Array.from(atob(m.default), c => c.charCodeAt(0)).buffer, '')).then(g => {
@@ -73,7 +73,7 @@ export async function modelCar(driver, tier, isPlayer, night, { low = false } = 
     /Interior 3/.test(name) ? S(cabin ? C('#5a5a62') : C(driver.color).multiplyScalar(.5), .7, 0, { normalMap: old.normalMap, envMapIntensity: cabin ? 2.6 : 1 }) : /Interior|Panel|Floormat/.test(name) ? S(cabin ? 0x2c2c32 : 0x17171a, .72, 0, { normalMap: old.normalMap, envMapIntensity: cabin ? 2.6 : 1 }) :
     S(0x111114, .6, .1, { envMapIntensity: cabin ? 2.2 : 1 }));
   const dress = o => { o.traverse(m => { if (m.isMesh) { m.castShadow = tier >= 4 && !m.material.transparent; m.receiveShadow = tier >= 4; } }); return o; };
-  const part = name => { const o = src.getObjectByName(name); if (!o) throw new Error('CarPartMissing: ' + name); const c = o.clone(true); c.traverse(m => { if (m.isMesh) { if (/_(body|inside)/.test(name)) m.geometry = bend(m.geometry, form); m.material = pick(m.material.name, m.material); m.material.side = THREE.DoubleSide; } }); return dress(c); };
+  const part = (name, way = reshaper) => { const o = src.getObjectByName(name); if (!o) throw new Error('CarPartMissing: ' + name); const c = o.clone(true); c.traverse(m => { if (m.isMesh) { if (/_(body|inside)/.test(name)) m.geometry = bend(m.geometry, form, way); m.material = pick(m.material.name, m.material); m.material.side = THREE.DoubleSide; } }); return dress(c); };
   // Rivals carry a light version too: only the one that suits their distance is shown.
   const close = [], far = [], sort = (list, parent, o) => { list.push(o); parent.add(o); return o; }, swaps = !own && lod === 'mid';
   sort(close, body, part(lod + '_body')); if (tier >= 4 && !cabin && lod !== 'lo') sort(close, body, part('mid_inside')); if (swaps) sort(far, body, part('lo_body'));
@@ -89,7 +89,7 @@ export async function modelCar(driver, tier, isPlayer, night, { low = false } = 
     group.add(hub); wheels.push({ hub, spin, way: x > 0 ? 1 : -1 });
   }
   let near = true; const setNear = on => { if (on === near) return; near = on; for (const o of close) o.visible = on; for (const o of far) o.visible = !on; }; for (const o of far) o.visible = false;
-  let steer = null, inside = null; if (cabin) { inside = part('hi_inside'); body.add(inside); steer = new THREE.Group(); steer.add(part('hi_steer')); steer.children[0].position.set(0, 0, 0); steer.position.set(0, .64, .93); body.add(steer); }
+  let steer = null, inside = null; if (cabin) { const [up, ahead] = seatOf(form); inside = part('hi_inside', seater); body.add(inside); steer = new THREE.Group(); steer.add(part('hi_steer')); steer.children[0].position.set(0, 0, 0); steer.position.set(0, .64 + up, .93 + ahead); body.add(steer); }
   const extra = tier >= 4 ? simplify({ group, body, wheels, close, far, lamp, paint, carbon, wing, extras, form, own, src }) : {};
   return { group, body, wheels, lamp, disc, steer, inside, wing, setNear: swaps ? setNear : null, ...extra };
 }

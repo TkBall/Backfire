@@ -7,11 +7,11 @@ const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { 
 const write = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private browsing: play on without saving */ } };
 
 export const DIFFICULTY = { relaxed: { name: 'Relaxed', pace: .83 }, fair: { name: 'Fair', pace: .91 }, fierce: { name: 'Fierce', pace: .99 } };
-export const settings = Object.assign({ difficulty: 'fair', help: true, autoGas: matchMedia('(pointer: coarse)').matches, thumbs: 'stick', meter: false, sound: true, music: true, quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high' }, read(SET));
+export const settings = Object.assign({ difficulty: 'fair', help: true, autoGas: matchMedia('(pointer: coarse)').matches, thumbs: 'stick', meter: false, sound: true, music: true, quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', car: { shape: 'super', colour: 0 } }, read(SET));
 export const saveSettings = () => write(SET, settings);
 
-export const newSeason = circuit => ({ circuit, round: 0, cash: 1500, parts: freshParts(), ammo: { front: 4, back: 4, nitro: 2 }, frontType: 'rocket', backType: 'rear', points: DRIVERS.map(() => 0), wins: DRIVERS.map(() => 0), places: [] });
-export const loadSeason = () => read(KEY);
+export const newSeason = (circuit, car) => ({ circuit, car: { ...car }, round: 0, cash: 1500, parts: freshParts(), ammo: { front: 4, back: 4, nitro: 2 }, frontType: 'rocket', backType: 'rear', points: DRIVERS.map(() => 0), wins: DRIVERS.map(() => 0), places: [] });
+export function loadSeason() { const s = read(KEY); if (s) s.car ??= { shape: 'super', colour: 0 }; return s; } // seasons saved before cars could be chosen
 export const saveSeason = s => write(KEY, s);
 
 // Rivals spend money too. Each improves the parts that suit their style.

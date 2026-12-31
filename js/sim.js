@@ -25,7 +25,7 @@ export class Race {
     this.cars = entries.map((e, slot) => {
       const d = DRIVERS[e.driver], row = Math.floor(slot / 2), side = slot % 2 ? 1 : -1;
       const gap = this.carL * 1.45, back = (row + 1) * gap + (slot % 2) * gap * .4;
-      const i = (T.N - Math.round(back / T.ds)) % T.N, [x, z] = T.point(i, side * T.W * .42), s = carStats(era, e.parts);
+      const i = (T.N - Math.round(back / T.ds)) % T.N, [x, z] = T.point(i, side * T.W * .42), s = carStats(era, e.parts, d.player ? d.look.shape : 'super');
       if (d.slow) s.vmax *= d.slow;
       if (d.armour) s.toughness *= 1.5;
       const car = {

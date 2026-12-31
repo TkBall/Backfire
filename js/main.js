@@ -1,7 +1,7 @@
 // Menus, the race loop, and the display on top of the race.
 import { TRACKS, buildTrack, BOARD } from './tracks.js';
 import { ERAS } from './eras.js';
-import { DRIVERS, PARTS, PART_COST, WEAPONS, NITRO_COST, POINTS } from './drivers.js';
+import { DRIVERS, PARTS, PART_COST, WEAPONS, NITRO_COST, POINTS, CARS, COLOURS, dressPlayer } from './drivers.js';
 import { THEMES } from './scenery.js';
 import { Race, STEP } from './sim.js';
 import { Effects } from './effects.js';
@@ -38,8 +38,21 @@ function circuitPage(sel) {
   show(`<div class="page"><header><div><h2>Pick your circuit</h2><p class="sub">You will race this one road ten times. The road never changes. The way it is drawn changes completely.</p></div></header>
   <div class="grid">${TRACKS.map((t, i) => `<button class="pick" data-do="pick:${i}" ${pressed(i === sel)}>${minimap(i)}<b>${t.name}</b><span>${t.blurb}</span></button>`).join('')}</div>
   <div><h3 style="margin-bottom:10px">Rival pace</h3><div class="seg" style="max-width:420px">${seg}</div></div>
-  <div class="row push"><button class="go" data-do="start" data-focus>Race at ${TRACKS[sel].name}</button><button class="alt" data-do="back">Back</button></div></div>`,
-  { pick: i => keepScroll(() => circuitPage(+i)), diff: k => { settings.difficulty = k; saveSettings(); keepScroll(() => circuitPage(sel)); }, back: title, start: () => { season = newSeason(sel); saveSeason(season); roundPage(); } });
+  <div class="row push"><button class="go" data-do="next" data-focus>Next: choose your car</button><button class="alt" data-do="back">Back</button></div></div>`,
+  { pick: i => keepScroll(() => circuitPage(+i)), diff: k => { settings.difficulty = k; saveSettings(); keepScroll(() => circuitPage(sel)); }, back: title, next: () => carPage({ back: () => circuitPage(sel), go: `Race at ${TRACKS[sel].name}`, note: 'You keep this car for all ten rounds.', done: () => { season = newSeason(sel, settings.car); saveSeason(season); roundPage(); } }) });
+}
+
+// ── Your car: four bodies with their own strengths, in any of the colours. The last choice is remembered.
+const carPic = ({ shape, colour }) => `img/cars/${shape}${colour}.webp`, carName = ({ shape, colour }) => `${CARS[shape].name}, ${COLOURS[colour][0].toLowerCase()}`;
+function carPage(o) {
+  const { shape, colour } = settings.car, me = CARS[shape], bar = (n, k) => `<div class="stat">${n}<i style="--w:${Math.round(Math.max(.08, Math.min(1, .55 + ((me.stats[k] ?? 1) - 1) * 4.5)) * 100)}%"></i></div>`, set = car => { settings.car = { ...settings.car, ...car }; saveSettings(); keepScroll(() => carPage(o)); };
+  show(`<div class="page"><header><div><h2>Choose your car</h2><p class="sub">${o.note} The four are evenly matched over a lap, but each has to be driven differently.</p></div></header>
+  <div class="showroom"><img src="${carPic(settings.car)}" alt="${carName(settings.car)}" width="800" height="400"><div><h3>${me.name}</h3><p class="sub">${me.about}</p><div class="bars">${bar('Top speed', 'vmax')}${bar('Acceleration', 'accel')}${bar('Cornering', 'grip')}${bar('Braking', 'brake')}${bar('Toughness', 'toughness')}</div>
+  <div class="paints" role="group" aria-label="Paint colour">${COLOURS.map((c, i) => `<button data-do="paint:${i}" ${pressed(i === colour)} aria-label="${c[0]}" title="${c[0]}" style="background:linear-gradient(135deg,${c[1]} 68%,${c[2]} 68%)"></button>`).join('')}</div></div></div>
+  <div class="grid cars">${Object.entries(CARS).map(([k, c]) => `<button class="pick" data-do="body:${k}" ${pressed(k === shape)}><img src="${carPic({ shape: k, colour })}" alt="" width="800" height="400"><b>${c.name}</b></button>`).join('')}</div>
+  <p class="note">Your colour and the way the car drives apply in every era. The body shape itself appears from 2002, once games could draw it.</p>
+  <div class="row push"><button class="go" data-do="done" data-focus>${o.go}</button><button class="alt" data-do="back">Back</button></div></div>`,
+  { body: k => set({ shape: k }), paint: i => set({ colour: +i }), done: o.done, back: o.back });
 }
 function keepScroll(f) { const y = ui.scrollTop, x = ui.querySelector('.eras')?.scrollLeft; f(); ui.scrollTop = y; const e = ui.querySelector('.eras'); if (e && x !== undefined) e.scrollLeft = x; }
 
@@ -47,14 +60,15 @@ function singlePage(era, tr) {
   show(`<div class="page"><header><div><h2>Single race</h2><p class="sub">Any circuit, any era, with a mid-range car. Nothing here affects your season.</p></div></header>
   <div class="eras">${ERAS.map((e, i) => `<button data-do="era:${i}" ${pressed(i === era)}><img src="${shot(e.id)}" alt=""><b>${e.year}</b><small>${e.name}</small></button>`).join('')}</div>
   <div class="grid">${TRACKS.map((t, i) => `<button class="pick" data-do="pick:${i}" ${pressed(i === tr)}>${minimap(i)}<b>${t.name}</b><span>${t.blurb}</span></button>`).join('')}</div>
-  <div class="row push"><button class="go" data-do="start" data-focus>${TRACKS[tr].name}, ${ERAS[era].year}</button><button class="alt" data-do="back">Back</button></div></div>`,
-  { era: i => keepScroll(() => singlePage(+i, tr)), pick: i => keepScroll(() => singlePage(era, +i)), back: title, start: () => briefing(era, tr, singleGrid(), () => singlePage(era, tr)) });
+  <div class="row push"><button class="go" data-do="start" data-focus>${TRACKS[tr].name}, ${ERAS[era].year}</button><button class="alt" data-do="car">Car: ${carName(settings.car)}</button><button class="alt" data-do="back">Back</button></div></div>`,
+  { car: () => { const here = () => singlePage(era, tr); carPage({ back: here, done: here, go: 'Use this car', note: 'For single races. Your season keeps the car it started with.' }); }, era: i => keepScroll(() => singlePage(+i, tr)), pick: i => keepScroll(() => singlePage(era, +i)), back: title, start: () => { dressPlayer(settings.car); briefing(era, tr, singleGrid(), () => singlePage(era, tr)); } });
 }
 
 // ── Season hub: where you are in history, the table, and the way to the garage
 function table(rows) { return `<table class="table"><thead><tr><th></th><th>Driver</th><th class="n">Wins</th><th class="n">Points</th></tr></thead>${rows.map((r, n) => `<tr class="${r.i ? '' : 'me'}"><td>${n + 1}</td><td>${chip(r.d)}${r.d.name}</td><td class="n">${r.wins}</td><td class="n">${r.points}</td></tr>`).join('')}</table>`; }
 function timeline() { return `<div class="eras">${ERAS.map((e, i) => `<div class="${i === season.round ? 'now' : i > season.round ? 'todo' : ''}"><img src="${shot(e.id)}" alt=""><b>${e.year}</b><small>${i < season.round ? 'Finished ' + ordinal(season.places[i]) : i === season.round ? 'Up next' : e.name}</small></div>`).join('')}</div>`; }
 function roundPage() {
+  dressPlayer(season.car);
   if (seasonOver(season)) return championPage(); const e = ERAS[season.round], rank = standings(season).findIndex(r => !r.i) + 1;
   show(`<div class="page"><header><div><h2>Round ${season.round + 1}: ${e.year}</h2><p class="sub">${TRACKS[season.circuit].name}. ${e.view}.${season.round ? ` You are ${ordinal(rank)} in the championship.` : ' You start sixth on the grid.'}</p></div><div class="cash">${money(season.cash)}</div></header>${timeline()}
   <div class="row"><button class="go" data-do="race" data-focus>Race ${e.year}</button><button class="alt" data-do="garage">Garage</button><button class="alt" data-do="home">Title</button></div>
@@ -65,7 +79,7 @@ function roundPage() {
 function garagePage() {
   const s = season, W = k => { const w = WEAPONS[k], key = w.slot === 'front' ? 'frontType' : 'backType'; return `<button data-do="equip:${key}:${k}" ${pressed(s[key] === k)}><b>${w.name}</b>${w.does}<br>${money(w.cost)} each</button>`; }, buy = (cost, act, stop) => `<button class="buy" data-do="${act}" ${stop || s.cash < cost ? 'disabled' : ''}>${stop || money(cost)}</button>`;
   const ammo = (slot, name) => { const w = WEAPONS[s[slot + 'Type']]; return `<div class="part"><div><h3>${name}: ${s.ammo[slot]} of 9</h3><p>Buy one ${w.name.toLowerCase()}</p></div>${buy(w.cost, 'ammo:' + slot, s.ammo[slot] >= 9 && 'Full')}</div>`; };
-  show(`<div class="page"><header><h2>Garage</h2><div class="cash">${money(s.cash)}</div></header><div class="garage">
+  show(`<div class="page"><header><h2>Garage</h2><img class="mine" src="${carPic(s.car)}" alt="Your car: ${carName(s.car)}" width="800" height="400"><div class="cash">${money(s.cash)}</div></header><div class="garage">
   <section>${PARTS.map(p => { const l = s.parts[p.id]; return `<div class="part"><div><h3>${p.name}</h3><p>${p.does}</p><div class="pips" aria-label="Level ${l} of 4">${[0, 1, 2, 3].map(i => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</div></div>${buy(PART_COST[l], 'part:' + p.id, l >= 4 && 'Maxed')}</div>`; }).join('')}</section>
   <section><h3>Fire forwards</h3><div class="choice">${W('rocket')}${W('seeker')}</div>${ammo('front', 'Loaded')}<h3 style="margin-top:22px">Fire backwards</h3><div class="choice">${W('rear')}${W('mine')}</div>${ammo('back', 'Loaded')}<div class="part" style="margin-top:12px"><div><h3>Nitro: ${s.ammo.nitro} of 6</h3><p>A short, violent shove</p></div>${buy(NITRO_COST, 'nitro', s.ammo.nitro >= 6 && 'Full')}</div></section></div>
   <div class="row push"><button class="go" data-do="done" data-focus>Done</button></div></div>`,
