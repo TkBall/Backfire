@@ -6,7 +6,19 @@ One circuit, ten eras of racing games, with rockets out of both ends.
 
 **Play it:** https://tkball.github.io/Backfire/
 
-You pick one of ten circuits and race it ten times. The road never changes. The way it is drawn goes from white dots in 1974, through sprites, a spinning flat floor and early polygons, to a detailed in-car view today. Seven rivals each have their own driving style, and money from racing buys upgrades and weapons.
+Backfire is a browser racing game in the spirit of *Supercars 2* and *Super Off Road Racer*. You pick one of ten circuits and race it ten times. The road never changes. What changes is how the game draws it, from white dots in 1974 to a detailed in-car view today.
+
+| 1974 | 1989 | 1997 | Today |
+|---|---|---|---|
+| ![White dots on black](img/era1.jpg) | ![Muddy overhead racing](img/era3.jpg) | ![Early textured 3D](img/era7.jpg) | ![The view from inside the car](img/era10.jpg) |
+
+## What is in it
+
+- **Ten circuits:** parkland, desert, harbour streets, mountains, fenland, autumn woods, salt flats, an island, a quarry and docks at dusk
+- **Ten eras** of racing-game graphics, with sound and handling that age along with them
+- **Seven rivals**, each with their own driving style, who upgrade their cars as you do
+- **Weapons that fire forwards and backwards**, plus mines and nitro
+- **A season** with points, prize money and a garage, or a single race on any circuit in any era
 
 ## Controls
 
@@ -41,6 +53,7 @@ Then open http://localhost:8000
 | Realistic car physics, 2002 to today: tyres, springs, weight, power | `js/dynamics.js`, `js/gearbox.js` |
 | Paint schemes, numbers, wings and wheels (2002 to today) | `js/liveries.js`, chosen per driver in `js/drivers.js` |
 | Colours, trees, hills | `js/scenery.js` |
+| What stands around each circuit, 2002 to today | `js/places3d.js`, built from the pieces in `js/kit3d.js` |
 | Drawing, 1974 to 1992 | `js/render2d.js` |
 | Drawing, 1993 to today | `js/render3d.js`, `js/build3d.js`, `js/cars3d.js`, `js/shaders3d.js` |
 | Sound, 1974 to 1997, and music | `js/audio.js` |
@@ -55,3 +68,9 @@ Then open http://localhost:8000
 - **Trees:** grown with [EZ-Tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck, MIT (`licenses/ez-tree-LICENSE.txt`).
 - **Sounds, 2002 onwards:** built from CC0 recordings on [OpenGameArt](https://opengameart.org), including work by qubodup and Black Lodge Games.
 - **3D library:** [three.js](https://threejs.org), MIT (`licenses/three.js-LICENSE.txt`). `lib/loaders/GLTFLoader.js` has one small change, marked in the file.
+
+## Licence
+
+The game's own code is under the [MIT licence](LICENSE): use it, change it and share it, as long as the licence notice stays with it.
+
+The MIT licence does **not** cover work by other people. Everything listed under Credits keeps its own licence. The one to watch is the car model (`lib/car-model.js` and the car pictures in `img/`), which is CC BY 4.0: if you reuse it, you must credit its author.
