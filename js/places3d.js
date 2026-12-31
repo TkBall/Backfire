@@ -28,10 +28,13 @@ class Places {
   }
   build() {
     this.findCorners(); this.pits(); this.stands(); this.bridge(); this.marshals(); this.boards();
-    this[this.name](); this.fences(); this.finishTrees(); this.placeStands(); this.kit.finish(); people(this.w, this.crowds.filter(g => !g.seated).flat(), this.fine); people(this.w, this.crowds.filter(g => g.seated).flat(), false);
+    this[this.name](); this.fences(); this.finishTrees(); this.placeStands(); this.kit.finish(); people(this.w, this.crowds.flat(), this.fine);
     for (const [k, list] of Object.entries(this.rocks)) if (list.length) spread(this.w, list, this.fine ? this.tex.rockShapes[k + '_hi'] : null, this.tex.rockShapes[k + '_lo'], this.w.mat({ map: this.tex['rock_' + k], rough: .95, side: /cliff|face/.test(k) ? THREE.DoubleSide : THREE.FrontSide }), { near: /boulder/.test(k) ? 28 : 70, size: 130, color: p => p.c || WHITE });
     plantCards(this.w, this.plants, this.tex.plants);
   }
+
+  // Stops grass growing up through anything with a floor: marks the ground under it as if it were road.
+  mow(list, w, d) { const { F, nx, nz, cell, o } = this.w.field; for (const { x, z, ry } of list) { const c = Math.cos(ry), s = Math.sin(ry), X = x - s * d / 2, Z = z - c * d / 2, R = Math.hypot(w, d) / 2 + cell; for (let j = Math.max(0, Math.floor((Z - R - o) / cell)); j <= Math.min(nz - 1, (Z + R - o) / cell); j++) for (let i = Math.max(0, Math.floor((X - R - o) / cell)); i <= Math.min(nx - 1, (X + R - o) / cell); i++) { const a = o + i * cell - X, b = o + j * cell - Z; if (Math.abs(a * c - b * s) < w / 2 + cell * .7 && Math.abs(a * s + b * c) < d / 2 + cell * .7) F[(j * nx + i) * 2 + 1] = -9; } } }
 
   // ───────── Finding room
   // Is this rectangle clear of every bit of road and of everything placed so far?
@@ -64,19 +67,19 @@ class Places {
   steps(m) { return Math.max(1, Math.round(m / this.T.ds)); }
 
   // ───────── Trackside, on every circuit
-  crowd(list, x, y, z, ry) { list.push({ x, y, z, ry: ry + (this.rnd() - .5) * .7, s: .92 + this.rnd() * .16, v: this.rnd() }); }
+  crowd(list, x, y, z, ry, sitting = false) { const q = this.rnd(), pose = sitting ? (q < .78 ? 'sit' : 'sitcheer') : q < .36 ? 'stand' : q < .62 ? 'cheer' : q < .82 ? 'clap' : 'photo'; list.push({ x, y, z, ry: ry + (this.rnd() - .5) * (sitting ? .3 : .7), s: .92 + this.rnd() * .16, v: this.rnd(), pose }); }
   // One bay of the Blender grandstand: the crowd sits where the model has seats, leaving the stairs and tunnel clear.
   standBlock(f, rows, size, group) {
     const full = this.fine ? .8 : this.low ? .3 : .55, tunnel = rows >= 9;
-    for (let r = 0; r < rows; r++) for (let n = 0; n < 17; n++) { const x = -5.25 + .45 + n * .6; if (Math.abs(x) < .7 || tunnel && r >= 2 && r <= 4 && Math.abs(x) < 1.75 || this.rnd() >= full) continue; const up = this.rnd() < .3, p = f.world(x, 1.4 + r * .52 - (up ? 0 : .36), -1 - r * .95 + (up ? .22 : -.02)); this.crowd(group, p[0], p[1], p[2], f.ry); }
+    for (let r = 0; r < rows; r++) for (let n = 0; n < 17; n++) { const x = -5.25 + .45 + n * .6; if (Math.abs(x) < .7 || tunnel && r >= 2 && r <= 4 && Math.abs(x) < 1.75 || this.rnd() >= full) continue; const up = this.rnd() < .28, p = f.world(x, 1.4 + r * .52, -(up ? .68 : .95) - r * .95); this.crowd(group, p[0], p[1], p[2], f.ry, !up); }
     f.quad('ads', [-5.2, .1, .04], [5.2, .1, .04], [5.2, 1.22, .04], [-5.2, 1.22, .04], WHITE, this.adUv(this.taken.length * 3 % 8)); (group.bays ??= []).push({ x: f.x, y: f.y, z: f.z, ry: f.ry }); group.size = size;
   }
   placeStands() {
     const { w, tex } = this, side = { side: THREE.DoubleSide, vertexColors: true }, body = this.sheltered(w.mat({ ...side, rough: .62, metal: .1 })), seats = w.mat({ ...side, rough: .42 }), hues = [[206, 40, 36], [36, 82, 168], [214, 168, 30]]; let n = 0;
     const shape = (k, part) => [this.fine ? tex.standShapes[k + '_hi_' + part] : null, tex.standShapes[k + '_lo_' + part]], o = { near: 110, size: 60 };
-    for (const g of this.crowds) if (g.bays) { const hue = rgb(...hues[n++ % 3]); this.meet(g.bays, 10.5); spread(w, g.bays, ...shape(g.size, 'body'), body, o); spread(w, g.bays, ...shape(g.size, 'tint'), seats, { ...o, color: () => hue }); }
+    for (const g of this.crowds) if (g.bays) { const hue = rgb(...hues[n++ % 3]); this.meet(g.bays, 10.5); this.mow(g.bays, 10.5, 9); spread(w, g.bays, ...shape(g.size, 'body'), body, o); spread(w, g.bays, ...shape(g.size, 'tint'), seats, { ...o, color: () => hue }); }
   }
-  stand(i, s, blocks, rows, size) { let made = 0; const group = []; this.walk(s, this.T.wall + 3.6, 10.55, j => { if (made >= blocks) return; const f = this.plot(j, s, 3.4, 10.4, rows * .95 + 2.4); if (!f) return false; made++; this.standBlock(f, rows, size, group); this.markFence(j, s, 4); }, i, i + this.steps(blocks * 11 + 30)); if (group.length) { group.seated = true; this.crowds.push(group); } return made; }
+  stand(i, s, blocks, rows, size) { let made = 0; const group = []; this.walk(s, this.T.wall + 3.6, 10.55, j => { if (made >= blocks) return; const f = this.plot(j, s, 3.4, 10.4, rows * .95 + 2.4); if (!f) return false; made++; this.standBlock(f, rows, size, group); this.markFence(j, s, 4); }, i, i + this.steps(blocks * 11 + 30)); if (group.length) { this.crowds.push(group); } return made; }
   stands() {
     this.stand(this.T.N - this.steps(62), -1, this.name === 'city' ? 4 : 7, 11, 'main'); let n = 0;
     for (const c of this.hard) { if (n >= 4) break; if (this.stand(Math.round((c.a + c.b) / 2) - this.steps(16), c.out, n < 2 ? 4 : 3, n < 2 ? 9 : 6, n === 0 ? 'mid_roof' : n < 2 ? 'mid' : 'small') > 1) n++; }
@@ -94,8 +97,8 @@ class Places {
   pits() {
     const { w, tex, T } = this, bays = [], crew = []; this.walk(1, T.wall + 7, 9.7, i => { if (bays.length >= DRIVERS.length) return; const f = this.plot(i, 1, 1, 9.6, 18, T.wall + .2); if (!f) return false;
       const d = DRIVERS[bays.length], n = bays.length, c = new THREE.Color(d.color), at = f.world(0, 0, -6.1); bays.push({ x: at[0], y: at[1], z: at[2], ry: f.ry, c }); const u = n % 2 * .5, v = 1 - ((n >> 1) + 1) * .25; f.quad('teams', [-2.6, 3.65, -6], [2.6, 3.65, -6], [2.6, 4.36, -6], [-2.6, 4.36, -6], WHITE, [u, v, u + .5, v, u + .5, v + .25, u, v + .25]);
-      if (this.hi) for (const [x, z, turn] of [[-3.9, -4.6, 0], [-1.7, -4.9, 2.6], [1.5, -4.4, .5], [3.6, -5, 3.4], [-2.9, -9, 1.5], [.8, -2, 0]]) if (this.rnd() < .75) { const p = f.world(x + this.rnd() * .5, .1, z); crew.push({ x: p[0], y: p[1], z: p[2], ry: f.ry + turn, s: 1, v: this.rnd(), shirt: c }); } }, T.N - this.steps(56), T.N + this.steps(48));
-    if (crew.length) this.crowds.push(crew); if (!bays.length) return; this.meet(bays, 11);
+      if (this.hi) for (const [x, z, turn, pose] of [[-4.4, -4.4, .2, 'gun'], [-1.5, -4.7, .4, 'tyre'], [1.3, -4.5, -.3, 'gun'], [4.1, -4.8, -.2, 'tyre'], [-2.9, -8.5, 1.5, 'crew'], [2.6, -5.3, .1, 'crew'], [.3, -2.6, 0, 'crew']]) if (this.rnd() < .8) { const p = f.world(x + this.rnd() * .5, .1, z); crew.push({ x: p[0], y: p[1], z: p[2], ry: f.ry + turn, s: 1, v: this.rnd(), shirt: c, pose }); } }, T.N - this.steps(56), T.N + this.steps(48));
+    if (crew.length) this.crowds.push(crew); if (!bays.length) return; this.meet(bays, 11); this.mow(bays.map(b => ({ x: b.x + Math.sin(b.ry) * 6, z: b.z + Math.cos(b.ry) * 6, ry: b.ry })), 11, 18);
     const side = { side: THREE.DoubleSide, vertexColors: true }, put = (part, mat, o = {}) => spread(w, bays, this.fine ? tex.pitShapes['pit_hi_' + part] : null, tex.pitShapes['pit_lo_' + part], mat, { near: 90, size: 60, ...o });
     put('body', this.sheltered(w.mat({ ...side, rough: .6 }))); put('tint', w.mat({ ...side, rough: .4 }), { color: b => b.c }); put('glass', w.mat({ ...side, rough: .08, metal: .4 }), { shadow: false }); put('glow', new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1, .97, .9).multiplyScalar(this.hi ? 2.4 : 1) }), { shadow: false });
   }
@@ -112,8 +115,8 @@ class Places {
   adUv(n) { const x = n % 2 * .5, y = 1 - ((n >> 1) + 1) * .25; return [x + .003, y + .004, x + .497, y + .004, x + .497, y + .246, x + .003, y + .246]; }
   marshals() {
     const orange = rgb(255, 104, 20), group = [], { T } = this;
-    for (const c of this.corners) for (const [i, s] of [[c.a - this.steps(14), c.out]]) { const f = this.plot(i, s, 1.6, 3.4, 2.6); if (!f) continue; f.box('plain', 0, -1, -1.3, 3, 1.9, 2.2, rgb(232, 232, 228)); f.box('plain', 0, .9, -.24, 3, 1, .08, orange); for (const [a, b] of [[-1.4, -.3], [1.4, -.3], [-1.4, -2.3], [1.4, -2.3]]) f.rod('steel', [a, .9, b], [a, 3.4, b], .05); f.box('plain', 0, 3.4, -1.3, 3.5, .14, 2.8, orange); f.quad('thin', [.9, 1.8, .1], [1.8, 1.7, .25], [1.8, 2.5, .25], [.9, 2.6, .1], rgb(255, 214, 0)); for (const x of [-.6, .7]) { const p = f.world(x, .9, -1); group.push({ x: p[0], y: p[1], z: p[2], ry: f.ry, s: 1, v: this.rnd(), shirt: orange }); }
-      const q = this.plot(i - this.steps(9), s, 2, 1.4, 1.2); if (q) { const p = q.world(0, 0, -.5); group.push({ x: p[0], y: p[1], z: p[2], ry: q.ry, s: 1, v: this.rnd(), shirt: orange }); } }
+    for (const c of this.corners) for (const [i, s] of [[c.a - this.steps(14), c.out]]) { const f = this.plot(i, s, 1.6, 3.4, 2.6); if (!f) continue; f.box('plain', 0, -1, -1.3, 3, 1.9, 2.2, rgb(232, 232, 228)); f.box('plain', 0, .9, -.24, 3, 1, .08, orange); for (const [a, b] of [[-1.4, -.3], [1.4, -.3], [-1.4, -2.3], [1.4, -2.3]]) f.rod('steel', [a, .9, b], [a, 3.4, b], .05); f.box('plain', 0, 3.4, -1.3, 3.5, .14, 2.8, orange); for (const x of [-.6, .7]) { const p = f.world(x, .9, -1); group.push({ x: p[0], y: p[1], z: p[2], ry: f.ry, s: 1, v: this.rnd(), shirt: orange, pose: x > 0 ? 'flag' : 'stand' }); }
+      const q = this.plot(i - this.steps(9), s, 2, 1.4, 1.2); if (q) { const p = q.world(0, 0, -.5); group.push({ x: p[0], y: p[1], z: p[2], ry: q.ry, s: 1, v: this.rnd(), shirt: orange, pose: 'flag' }); } }
     if (group.length) this.crowds.push(group);
     for (const c of this.corners) { if (c.sharp < .0125) continue; let run = 0; while (run < 60 && Math.abs(T.curv[(c.a - 1 - run + 2 * T.N) % T.N]) < .0075) run++; [150, 100, 50].forEach((m, n) => { const st = this.steps(m); if (st > run + 6) return; const i = c.a - st, h = Math.atan2(T.tz[(i + T.N) % T.N], T.tx[(i + T.N) % T.N]); const p = this.at(i, c.out * (T.wall + .75)), f = this.kit.frame(p[0], p[1], p[2], -h - Math.PI / 2); f.rod('steel', [0, 0, -.05], [0, 1, -.05], .05); f.quad('numbers', [-.6, .95, 0], [.6, .95, 0], [.6, 3.1, 0], [-.6, 3.1, 0], WHITE, [n / 4, 0, (n + 1) / 4, 0, (n + 1) / 4, 1, n / 4, 1]); }); }
   }

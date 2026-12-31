@@ -2,7 +2,7 @@
 // so a whole street costs the graphics chip about as much as a single house.
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/loaders/GLTFLoader.js';
-import { billboard } from './shaders3d.js';
+import { billboard, TIME } from './shaders3d.js';
 import { seeded } from './scenery.js';
 import { canvas } from './sprites.js';
 import { DRIVERS } from './drivers.js';
@@ -73,20 +73,31 @@ export function spread(world, list, hi, lo, mat, { near = 60, far = 1e9, size = 
   for (const c of cells.values()) { const x = c.reduce((a, o) => a + o.x, 0) / c.length, z = c.reduce((a, o) => a + o.z, 0) / c.length, r = Math.max(...c.map(o => Math.hypot(o.x - x, o.z - z))), make = g => g && instanced(world, g, mat, c, { shadow, color }), b = make(lo), a = hi && hi !== lo ? make(hi) : null; world.patches.push({ x, z, r, a, b, near, far }); }
 }
 
-// Spectators and marshals. The shirt takes the person's colour; skin and trousers vary by themselves.
-const peopleGeo = {};
-function personGeometry(fine) {
-  if (peopleGeo[fine]) return peopleGeo[fine]; const P = [], S = [], put = (g, s, x, y, z) => { g = g.index ? g.toNonIndexed() : g; const a = g.attributes.position; for (let i = 0; i < a.count; i++) { P.push(a.getX(i) + x, a.getY(i) + y, a.getZ(i) + z); S.push(s); } };
-  const taper = (w, h, d, t) => { const g = new THREE.BoxGeometry(w, h, d), a = g.attributes.position; for (let i = 0; i < a.count; i++) if (a.getY(i) < 0) a.setX(i, a.getX(i) * t); return g; };
-  if (fine) { for (const s of [-1, 1]) { put(new THREE.BoxGeometry(.15, .84, .17), 2, s * .1, .42, 0); put(taper(.1, .56, .13, .9), 0, s * .27, 1.13, .02); put(new THREE.BoxGeometry(.08, .1, .1), 1, s * .265, .82, .03); } put(taper(.44, .6, .24, .8), 0, 0, 1.13, 0); put(new THREE.IcosahedronGeometry(.115, 1).scale(.92, 1.15, 1), 1, 0, 1.6, .01); put(new THREE.IcosahedronGeometry(.125, 1).scale(.95, .85, 1), 3, 0, 1.68, -.02); }
-  else { put(new THREE.BoxGeometry(.32, .84, .18), 2, 0, .42, 0); put(taper(.56, .62, .24, .8), 0, 0, 1.12, 0); put(new THREE.IcosahedronGeometry(.14, 0).scale(1, 1.15, 1), 1, 0, 1.58, 0); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aSkin', new THREE.Float32BufferAttribute(S, 1)); g.computeVertexNormals(); return peopleGeo[fine] = g;
-}
+// Spectators, crew and marshals, made in Blender in ten poses. Items: {x, y, z, ry, s, v, shirt, pose}.
+// The model says which part of the body each point is, how shaded it is and how freely it moves; clothes, skin and hair are picked here per person.
 const SHIRTS = [[214, 52, 44], [238, 236, 228], [44, 92, 176], [240, 190, 50], [40, 44, 54], [70, 140, 88], [126, 146, 176], [196, 116, 60], [150, 60, 110], [104, 180, 210]];
+// How each pose moves: jump, arm swing, clapping.
+const MOVES = { cheer: [.07, .13, 0], sitcheer: [.02, .15, 0], clap: [.01, 0, .06], flag: [0, .22, 0], photo: [0, .012, 0] }, CREW = { crew: 1, gun: 1, tyre: 1, flag: 2 };
 export function people(world, list, fine) {
-  const mat = world.mat({ rough: .95 }); mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSkin;').replace('#include <color_vertex>', `#include <color_vertex>
-    { float h = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453), k = fract(h * 17.3); if (aSkin > 2.5) vColor.rgb = h < .3 ? vec3(.02, .015, .01) : h < .6 ? vec3(.09, .045, .02) : h < .8 ? vec3(.6, .6, .56) : vColor.rgb; else if (aSkin > 1.5) vColor.rgb = k < .5 ? vec3(.03, .045, .09) : k < .75 ? vec3(.2, .16, .1) : vec3(.03); else if (aSkin > .5) vColor.rgb = mix(vec3(.62, .36, .23), vec3(.16, .08, .045), k * k); }`); };
-  spread(world, list, fine ? personGeometry(true) : null, personGeometry(false), mat, { near: 55, far: 480, size: 60, shadow: false, color: p => p.shirt || rgb(...SHIRTS[p.v * 9.99 | 0]) });
+  const poses = {}; for (const p of list) (poses[p.pose] ??= []).push(p);
+  for (const [pose, group] of Object.entries(poses)) {
+    const mat = world.mat({ rough: .9, side: pose === 'flag' ? THREE.DoubleSide : THREE.FrontSide }), move = new THREE.Vector3(...(MOVES[pose] || [0, .01, 0])), kind = CREW[pose] || 0;
+    mat.onBeforeCompile = s => {
+      Object.assign(s.uniforms, { uTime: TIME, uMove: { value: move }, uKind: { value: kind } });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aBody; uniform float uTime, uKind; uniform vec3 uMove;').replace('#include <color_vertex>', `#include <color_vertex>
+        { float h = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453), k = fract(h * 17.3), part = floor(aBody.r * 8. + .5); vec3 shirt = vColor.rgb;
+          if (part > 5.5) vColor.rgb = vec3(.85, .62, .02); else if (part > 4.5) vColor.rgb = vec3(.42); else if (part > 3.5) vColor.rgb = vec3(.022);
+          else if (part > 2.5) vColor.rgb = uKind == 1. ? vec3(.62) : h < .3 ? vec3(.02, .015, .01) : h < .6 ? vec3(.09, .045, .02) : h < .75 ? vec3(.4, .27, .1) : h < .85 ? vec3(.5) : shirt;
+          else if (part > 1.5) vColor.rgb = uKind > 0. ? shirt : k < .5 ? vec3(.03, .045, .09) : k < .75 ? vec3(.2, .16, .1) : vec3(.03);
+          else if (part > .5) vColor.rgb = mix(vec3(.62, .36, .23), vec3(.16, .08, .045), k * k); vColor.rgb *= aBody.g; }`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+        { float h = fract(sin(float(gl_InstanceID) * 78.233) * 43758.5453), t = uTime * (4.5 + 3.5 * h) + h * 40., w = aBody.b, go = smoothstep(-.35, .3, sin(uTime * .55 + h * 6.28)); // everyone rests now and then
+          transformed.y += max(0., sin(t)) * uMove.x * go; transformed.x += sin(t * .8) * uMove.y * w * mix(.25, 1., go); transformed.z += cos(t * .6) * uMove.y * w * .5 * go;
+          transformed.x -= sign(position.x) * uMove.z * w * (.5 + .5 * sin(t * 2.2)) * go; transformed.x += sin(uTime * .8 + h * 20.) * .012 * position.y; }`);
+    };
+    const shape = l => { const g = world.tex.peopleShapes[pose + '_' + l + '_']; if (g.attributes.color) { g.setAttribute('aBody', g.attributes.color); g.deleteAttribute('color'); } return g; };
+    spread(world, group, fine ? shape('hi') : null, shape('lo'), mat, { near: 9, far: 480, size: 34, shadow: false, color: p => p.shirt || rgb(...SHIRTS[p.v * 9.99 | 0]) });
+  }
 }
 
 // Photographs of plants that turn to face the camera. Items: {x, y, z, w, h, cell, tint, flip}
@@ -118,7 +129,7 @@ export async function loadPlaces(out, tier, name, low, { fin, shrink, painted })
   jobs.push(new THREE.TextureLoader().loadAsync('tex/plants.webp').then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; out.plants = t; }));
   if (hi && name === 'city') jobs.push(new THREE.TextureLoader().loadAsync('tex/light_city.webp').then(t => { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; out.baked = t; }));
   if (need.rocks) { jobs.push(loadShapes('rocks').then(r => { out.rockShapes = r; })); for (const k of ['boulder1', 'boulder2', 'cliff1', 'cliff2', 'face']) photo('rock_' + k, 'rock_' + k); }
-  jobs.push(loadShapes('grandstand').then(r => { out.standShapes = r; }), loadShapes('pits').then(r => { out.pitShapes = r; }));
+  jobs.push(loadShapes('grandstand').then(r => { out.standShapes = r; }), loadShapes('pits').then(r => { out.pitShapes = r; }), loadShapes('people').then(r => { out.peopleShapes = r; }));
   const q = tier === 3 ? .5 : 1, R = seeded('paint' + name), font = (px, w = 900) => `${w} ${px}px "Saira Extra Condensed","Arial Narrow",Arial,sans-serif`;
   const sign = (g, x, y, w, h, text, bg, fg, italic = false) => { g.fillStyle = bg; g.fillRect(x, y, w, h); g.fillStyle = fg; g.font = (italic ? 'italic ' : '') + font(h * .74); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + w / 2, y + h * .56, w * .9); };
   // Trackside advertising: eight boards on one sheet, two across and four down.

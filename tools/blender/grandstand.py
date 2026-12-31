@@ -88,19 +88,26 @@ def to_object(part, name):
     bmesh.ops.recalc_face_normals(part.bm, faces=part.bm.faces); bmesh.ops.triangulate(part.bm, faces=part.bm.faces); m = bpy.data.meshes.new(name); part.bm.to_mesh(m); part.bm.free(); o = bpy.data.objects.new(name, m); bpy.context.scene.collection.objects.link(o); return o
 
 # Bakes and exports a set of models. models = {name: {part: Part}}; each is shaded as if a copy stood on either side.
-def finish(models, bay, out, keep=None):
+# mix(paint, sky) turns a corner's paint and its share of open sky into the stored colour; smooth = rounded shading, one value per point.
+def finish(models, bay, out, keep=None, mix=None, smooth=False):
     bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene; S.render.engine = 'CYCLES'; S.cycles.device = 'CPU'; S.cycles.samples = 96; S.world = bpy.data.worlds.new('sky'); S.world.light_settings.distance = 9
     made = []; plain = bpy.data.materials.new('white')
     for name, parts in models.items():
             objs = [to_object(p, f'{name}_{k}') for k, p in parts.items()]; ghosts = []
             for o in objs:
                 o.data.materials.append(plain)
+                if smooth: o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons))
                 for e in (-1, 1): g = bpy.data.objects.new('neighbour', o.data); g.location.x = e * bay; S.collection.objects.link(g); ghosts.append(g)
             for g in ghosts: g.hide_select = True
             for o in objs:                                           # how much open sky each corner sees, mixed into its colour
                 me = o.data; ao = me.color_attributes.new('Sky', 'FLOAT_COLOR', 'CORNER'); me.color_attributes.active_color = ao; bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
                 bpy.ops.object.bake(type='AO', target='VERTEX_COLORS'); paint, mixed = me.color_attributes['Paint'], me.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER'); two_sided = 1
-                for i, l in enumerate(me.loops): k = .16 + .84 * ao.data[i].color[0] ** .85; c = paint.data[l.vertex_index].color; k = 1 - (1 - k) * c[3]; mixed.data[i].color = (c[0] * k, c[1] * k, c[2] * k, 1)
+                if mix:
+                    sky = [[] for _ in me.vertices]
+                    for i, l in enumerate(me.loops): sky[l.vertex_index].append(ao.data[i].color[0])
+                    for i, l in enumerate(me.loops): v = sky[l.vertex_index]; mixed.data[i].color = mix(paint.data[l.vertex_index].color, sum(v) / len(v))
+                else:
+                  for i, l in enumerate(me.loops): k = .16 + .84 * ao.data[i].color[0] ** .85; c = paint.data[l.vertex_index].color; k = 1 - (1 - k) * c[3]; mixed.data[i].color = (c[0] * k, c[1] * k, c[2] * k, 1)
                 me.color_attributes.remove(me.color_attributes['Sky']); me.color_attributes.remove(me.color_attributes['Paint']); me.color_attributes.active_color = me.color_attributes['Color']; me.color_attributes.render_color_index = 0; print(o.name, len(me.polygons), 'triangles', flush=True)
             for g in ghosts: bpy.data.objects.remove(g)
             for o in objs: o.hide_render = True; made.append(o)
